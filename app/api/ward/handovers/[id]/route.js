@@ -4,7 +4,7 @@ import { getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit
 import { verifyPassword } from "@/lib/authHelpers";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
-const handoverReaders = ["NIC", "Ward staff", "Ward manager"];
+const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
 const requiredChecks = [
   "newsPatientsDiscussed",
   "dnarAndPalliativeConfirmed",
@@ -17,7 +17,7 @@ const requiredChecks = [
 export async function GET(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, handoverReaders)) {
+    if (!hasWardRole(user, handoverReaders) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to view this handover." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;

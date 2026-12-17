@@ -47,6 +47,7 @@ import {
 
 const nurseScreens = [
   { id: "cover", label: "Cover", icon: ClipboardList },
+  { id: "history", label: "Handover history", icon: Clock3 },
   { id: "briefing", label: "Briefing", icon: HeartPulse },
   { id: "specialist", label: "Surgical & Specialist", icon: Stethoscope },
   { id: "signoff", label: "Ward Values & Sign-off", icon: ClipboardCheck },
@@ -182,11 +183,11 @@ const adminScreens = [
 ];
 
 const managerScreens = adminScreens.filter(({ id }) => ["dashboard", "records", "users", "reports", "audit"].includes(id));
-const administratorScreens = adminScreens.filter(({ id }) => ["users", "form-settings", "audit", "retention"].includes(id));
 const allAccessScreens = [...adminScreens, ...nurseScreens];
 
 const screenRoutes = {
   cover: "/handover/cover",
+  history: "/handover/history",
   briefing: "/handover/briefing",
   specialist: "/handover/surgical-specialist",
   signoff: "/handover/values-signoff",
@@ -419,6 +420,44 @@ function getPageNumbers(total, current) {
   return [1, "ellipsis", current - 1, current, current + 1, "ellipsis", total];
 }
 
+function groupHandoversByDate(records) {
+  const years = [];
+  const yearGroups = new Map();
+  for (const record of records) {
+    const date = new Date(record.handoverDate);
+    const year = date.getUTCFullYear();
+    const monthIndex = date.getUTCMonth();
+    const dayKey = date.toISOString().slice(0, 10);
+    let yearGroup = yearGroups.get(year);
+    if (!yearGroup) {
+      yearGroup = { year, months: [], monthGroups: new Map() };
+      years.push(yearGroup);
+      yearGroups.set(year, yearGroup);
+    }
+    let monthGroup = yearGroup.monthGroups.get(monthIndex);
+    if (!monthGroup) {
+      monthGroup = {
+        month: date.toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }),
+        days: [],
+        dayGroups: new Map(),
+      };
+      yearGroup.months.push(monthGroup);
+      yearGroup.monthGroups.set(monthIndex, monthGroup);
+    }
+    let dayGroup = monthGroup.dayGroups.get(dayKey);
+    if (!dayGroup) {
+      dayGroup = {
+        date: date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }),
+        records: [],
+      };
+      monthGroup.days.push(dayGroup);
+      monthGroup.dayGroups.set(dayKey, dayGroup);
+    }
+    dayGroup.records.push(record);
+  }
+  return years;
+}
+
 function PageTitle({ eyebrow, title, description, action }) {
   return (
     <div className="wh-page-title">
@@ -554,6 +593,7 @@ export default function WardHandoverApp() {
   const [recordFilters, setRecordFilters] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordPagination, setRecordPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
   const [currentRecordPage, setCurrentRecordPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
   const [users, setUsers] = useState([]);
   const [userRoleFilter, setUserRoleFilter] = useState("All");
   const [newUserDialogOpen, setNewUserDialogOpen] = useState(false);
@@ -590,15 +630,27 @@ export default function WardHandoverApp() {
   const [savingUser, setSavingUser] = useState(false);
   const autoSaveTimer = useRef(null);
   const autoSaveQueue = useRef(Promise.resolve());
+  const handoverLoadVersion = useRef(0);
 
-  const isAdmin = role === "Ward manager" || role === "Admin" || role === "IG auditor" || role === "All access";
-  const adminHomeScreen = role === "Ward manager" || role === "All access" ? "dashboard" : role === "Admin" ? "users" : role === "IG auditor" ? "audit" : null;
-  const activeScreens = role === "All access" ? allAccessScreens : role === "Ward manager" ? managerScreens : role === "Admin" ? administratorScreens : role === "IG auditor" ? adminScreens.filter(({ id }) => id === "audit") : nurseScreens;
+  const isAdmin = ["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role);
+  const adminHomeScreen = role === "IG auditor" ? "audit" : isAdmin ? "dashboard" : null;
+  const activeScreens = role === "All access"
+    ? allAccessScreens
+    : role === "Ward manager"
+      ? managerScreens
+      : role === "Ward staff"
+        ? nurseScreens.filter(({ id }) => id !== "history")
+      : ["Admin", "Super admin"].includes(role)
+        ? adminScreens
+        : role === "IG auditor"
+          ? adminScreens.filter(({ id }) => id === "audit")
+          : nurseScreens;
   const adminWorkspace = isAdmin && activeScreens.some(({ id }) => id === screen);
   const isLocked = activeRecord?.status === "SIGNED_OFF";
   const activeHandoverFormConfig = activeRecord?.payload?.formConfigSnapshot || formConfig;
   const pendingCount = accessRequests.length;
   const filteredRecords = records;
+  const groupedHistory = useMemo(() => groupHandoversByDate(records), [records]);
   const filteredUsers = useMemo(() => users.filter((item) => {
     const matchesText = `${item.name} ${item.email} ${item.role}`.toLowerCase().includes(search.toLowerCase());
     return matchesText && (userRoleFilter === "All" || item.role === userRoleFilter);
@@ -802,6 +854,7 @@ export default function WardHandoverApp() {
       notify("Only an authorised Nurse in Charge can start a handover.");
       return;
     }
+    handoverLoadVersion.current += 1;
     if (activeRecord?.status === "IN_PROGRESS") {
       setScreen("briefing");
       notify("Resuming your in-progress handover.");
@@ -855,9 +908,11 @@ export default function WardHandoverApp() {
 
   async function loadCurrentHandover() {
     if (!user || !["NIC", "Ward staff", "All access"].includes(role)) return;
+    const loadVersion = ++handoverLoadVersion.current;
     const date = getLocalDate();
     const shift = form.shift || "Early";
     const data = await wardApi(`/api/ward/handovers?date=${date}&shift=${encodeURIComponent(shift)}&limit=1`);
+    if (loadVersion !== handoverLoadVersion.current) return;
     const record = data.records?.[0] || null;
     setActiveRecord(record);
     if (record) {
@@ -1012,25 +1067,24 @@ export default function WardHandoverApp() {
 
   useEffect(() => {
     if (authLoading || !user) return;
-    if (role === "Super admin") {
-      if (pathname !== "/super-admin") router.replace("/super-admin");
-      return;
-    }
     const routeScreen = routeScreens[pathname];
     if (routeScreen) {
       setScreenState(routeScreen);
       return;
     }
-    setScreen(role === "Ward manager" || role === "All access" ? "dashboard" : role === "Admin" ? "users" : role === "IG auditor" ? "audit" : "cover");
-  }, [authLoading, user?.id, pathname, role, router]);
+    if (role === "Super admin") {
+      router.replace("/super-admin");
+      return;
+    }
+    setScreen(adminHomeScreen || "cover");
+  }, [authLoading, user?.id, pathname, role, router, adminHomeScreen]);
 
   useEffect(() => {
     if (authLoading || !user) return;
     const routeScreen = routeScreens[pathname];
     if (!routeScreen || activeScreens.some(({ id }) => id === routeScreen)) return;
-    const defaultScreen = role === "Ward manager" || role === "All access" ? "dashboard" : role === "Admin" ? "users" : role === "IG auditor" ? "audit" : "cover";
-    setScreen(defaultScreen);
-  }, [authLoading, user?.id, pathname, role, activeScreens]);
+    setScreen(adminHomeScreen || "cover");
+  }, [authLoading, user?.id, pathname, role, activeScreens, adminHomeScreen]);
 
   useEffect(() => {
     if (authLoading || !user || role === "IG auditor") return undefined;
@@ -1054,7 +1108,7 @@ export default function WardHandoverApp() {
     wardApi("/api/ward/settings")
       .then((data) => {
         if (cancelled) return;
-        if (role === "Admin" || role === "All access") setRetentionSettings({ ...initialRetentionSettings, ...data.settings });
+        if (["Admin", "All access", "Super admin"].includes(role)) setRetentionSettings({ ...initialRetentionSettings, ...data.settings });
         else setRetentionSettings((current) => ({ ...current, autoLockMinutes: data.settings.autoLockMinutes }));
       })
       .catch((error) => { if (!cancelled) notify(error.message); });
@@ -1067,16 +1121,18 @@ export default function WardHandoverApp() {
     async function loadScreen() {
       try {
         setLoadingScreen(true);
-        if (screen === "dashboard" && (role === "Ward manager" || role === "All access")) {
+        if (screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role)) {
           const [data, requestData] = await Promise.all([
             wardApi("/api/ward/dashboard"),
-            wardApi("/api/ward/access-requests"),
+            ["Ward manager", "All access"].includes(role)
+              ? wardApi("/api/ward/access-requests")
+              : Promise.resolve({ requests: [] }),
           ]);
           if (!cancelled) {
             setDashboard(data);
             setAccessRequests(requestData.requests || []);
           }
-        } else if (screen === "users" && (role === "Admin" || role === "All access")) {
+        } else if (screen === "users" && ["Admin", "All access", "Super admin"].includes(role)) {
           const [userData, requestData] = await Promise.all([wardApi("/api/ward/users"), wardApi("/api/ward/access-requests")]);
           if (!cancelled) {
             setUsers(userData.users || []);
@@ -1085,7 +1141,7 @@ export default function WardHandoverApp() {
         } else if (screen === "users" && role === "Ward manager") {
           const requestData = await wardApi("/api/ward/access-requests");
           if (!cancelled) setAccessRequests(requestData.requests || []);
-        } else if (screen === "form-settings" && (role === "Admin" || role === "All access")) {
+        } else if (screen === "form-settings" && ["Admin", "All access", "Super admin"].includes(role)) {
           const [data, userData] = await Promise.all([wardApi("/api/ward/form-config"), wardApi("/api/ward/users")]);
           if (!cancelled) {
             const published = data.form || initialFormConfig;
@@ -1095,15 +1151,21 @@ export default function WardHandoverApp() {
             setHasFormDraft(Boolean(data.draft));
             setUsers(userData.users || []);
           }
-        } else if (screen === "reports" && (role === "Ward manager" || role === "All access")) {
+        } else if (screen === "reports" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role)) {
           const params = new URLSearchParams({ days: String(reportDays), shift: reportShift, section: reportSection });
           const data = await wardApi(`/api/ward/reports?${params.toString()}`);
           if (!cancelled) setReport(data.report);
-        } else if (screen === "retention" && (role === "Admin" || role === "All access")) {
+        } else if (screen === "retention" && ["Admin", "All access", "Super admin"].includes(role)) {
           const data = await wardApi("/api/ward/settings");
           if (!cancelled) {
             setRetentionSettings({ ...initialRetentionSettings, ...data.settings });
             setRetentionSummary(data);
+          }
+        } else if (screen === "history" && ["NIC", "All access"].includes(role)) {
+          const data = await wardApi(`/api/ward/handovers?limit=250&page=${historyPage}`);
+          if (!cancelled) {
+            setRecords((data.records || []).map(formatHandover));
+            setRecordPagination(data.pagination || { page: historyPage, pageSize: 250, total: 0, pages: 0 });
           }
         } else if (["briefing", "specialist", "signoff"].includes(screen)) {
           await loadCurrentHandover();
@@ -1118,10 +1180,10 @@ export default function WardHandoverApp() {
     }
     loadScreen();
     return () => { cancelled = true; };
-  }, [authLoading, user?.id, role, screen, reportDays, reportShift, reportSection]);
+  }, [authLoading, user?.id, role, screen, reportDays, reportShift, reportSection, historyPage]);
 
   useEffect(() => {
-    if (authLoading || !user || screen !== "records" || (role !== "Ward manager" && role !== "All access")) return undefined;
+    if (authLoading || !user || screen !== "records" || !["Ward manager", "Admin", "All access", "Super admin"].includes(role)) return undefined;
     let cancelled = false;
     const params = new URLSearchParams({ limit: "15", page: String(currentRecordPage) });
     Object.entries(recordFilters).forEach(([key, value]) => {
@@ -1237,14 +1299,14 @@ export default function WardHandoverApp() {
   }
 
   return (
-    <main className={`wh-app ${adminWorkspace ? "wh-admin-dashboard-app wh-ward-admin-app" : ""}`}>
+    <main className={`wh-app ${adminWorkspace ? "wh-admin-dashboard-app wh-ward-admin-app" : ""} ${selectedRecord ? "wh-printing-record" : ""}`}>
       <header className={`wh-topbar ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-form-topbar" : ""}`}>
         <a className="wh-brand" href="/" aria-label="Ward 3D home">
           <span className="wh-brand-mark"><HeartPulse size={22} strokeWidth={2.5} /></span>
           <span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span>
         </a>
         <div className="wh-topbar-title">
-          {screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : screen === "briefing" ? "WARD 3D – NIC Safety Briefing & Handover" : "NIC Safety Briefing & Handover"}
+          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : screen === "briefing" ? "WARD 3D – NIC Safety Briefing & Handover" : "NIC Safety Briefing & Handover"}
         </div>
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
@@ -1280,7 +1342,11 @@ export default function WardHandoverApp() {
               <div className="wh-dashboard-sidebar-user">
                 <span className="wh-sidebar-avatar" aria-hidden="true">{user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "W3"}</span>
                 <span className="wh-sidebar-user-details"><strong>{user.name}</strong><small>{role}</small></span>
-                <button className="wh-sidebar-back" onClick={() => { setScreen("cover"); setMenuOpen(false); }}><ArrowLeft size={18} /><span>Back to handover form</span></button>
+                <button className="wh-sidebar-back" onClick={() => {
+                  setMenuOpen(false);
+                  if (role === "Super admin") router.push("/super-admin");
+                  else setScreen("cover");
+                }}><ArrowLeft size={18} /><span>{role === "Super admin" ? "Super Admin home" : "Back to handover form"}</span></button>
                 <button className="wh-sidebar-signout" onClick={signOutUser}>Sign out</button>
               </div>
             </div>
@@ -1296,7 +1362,7 @@ export default function WardHandoverApp() {
             </nav>
           )}
 
-          {screen === "dashboard" && ["Ward manager", "All access"].includes(role) && (
+          {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
             <header className="wh-dashboard-header">
               <div><h1>Dashboard</h1><p>Ward 3D overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
               <div><button className="wh-button secondary compact" onClick={() => setScreen(adminHomeScreen)}>Admin</button><button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={17} /></button><button className="wh-button secondary compact" onClick={refreshDashboard} disabled={loadingScreen}><Activity size={14} className={loadingScreen ? "wh-spin" : ""} /> {loadingScreen ? "Refreshing…" : "Refresh"}</button><span className="wh-data-mode">Live data</span></div>
@@ -1312,16 +1378,85 @@ export default function WardHandoverApp() {
                 {adminHomeScreen && <button className="wh-button secondary compact" onClick={() => setScreen(adminHomeScreen)}>Admin</button>}
                 <button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={16} /></button>
                 {screen === "records" && <button className="wh-button secondary compact" onClick={downloadRecordList}><Download size={15} /> Export list</button>}
-                {screen === "users" && ["Admin", "All access"].includes(role) && <button className="wh-button primary compact" onClick={() => setNewUserDialogOpen(true)}><Plus size={15} /> Add user</button>}
+                {screen === "users" && ["Admin", "All access", "Super admin"].includes(role) && <button className="wh-button primary compact" onClick={() => setNewUserDialogOpen(true)}><Plus size={15} /> Add user</button>}
                 {screen === "form-settings" && <><button className="wh-button secondary compact" onClick={discardFormDraft}><RotateCcw size={14} /> Discard</button><button className="wh-button secondary compact" onClick={saveFormDraft}><Save size={14} /> Save draft</button><button className="wh-button primary compact" onClick={publishFormConfiguration}><CheckCircle2 size={14} /> Publish changes</button></>}
                 {screen === "reports" && <><button className="wh-button secondary compact" onClick={exportReportPdf}><Printer size={14} /> Export PDF</button><button className="wh-button primary compact" onClick={exportReportExcel}><Download size={14} /> Export Excel</button></>}
                 {screen === "audit" && <button className="wh-button secondary compact" onClick={downloadAuditLog} disabled={role === "IG auditor"}><Download size={14} /> Export log</button>}
-                {screen === "retention" && ["Admin", "All access"].includes(role) && <button className="wh-button primary compact" onClick={saveRetentionSettings}><CheckCircle2 size={14} /> Save settings</button>}
+                {screen === "retention" && ["Admin", "All access", "Super admin"].includes(role) && <button className="wh-button primary compact" onClick={saveRetentionSettings}><CheckCircle2 size={14} /> Save settings</button>}
                 <span className="wh-data-mode">Live data</span>
               </div>
             </header>
           )}
           <div className={`wh-main ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
+            {screen === "history" && ["NIC", "All access"].includes(role) && (
+              <section className="wh-history-page">
+                <header className="wh-history-heading">
+                  <div>
+                    <p className="wh-eyebrow">WARD 3D · READ ONLY</p>
+                    <h1>Handover history</h1>
+                    <p>Browse past handovers by year, month and day. Select a row to view or print the completed form.</p>
+                  </div>
+                </header>
+                <article className="wh-panel wh-history-panel">
+                  <div className="wh-admin-panel-heading">
+                    <strong>PREVIOUS HANDOVERS</strong>
+                    <span>{recordPagination.total} records</span>
+                  </div>
+                  <div className="wh-table-wrap">
+                    <table className="wh-table wh-history-table">
+                      <thead><tr><th>SHIFT</th><th>NURSE IN CHARGE</th><th>HANDED OVER TO</th><th>STATUS</th><th>FORM</th></tr></thead>
+                      <tbody>
+                        {groupedHistory.map((yearGroup) => (
+                          <Fragment key={yearGroup.year}>
+                            <tr className="wh-history-group year"><th colSpan={5}>{yearGroup.year}</th></tr>
+                            {yearGroup.months.map((monthGroup) => (
+                              <Fragment key={`${yearGroup.year}-${monthGroup.month}`}>
+                                <tr className="wh-history-group month"><th colSpan={5}>{monthGroup.month}</th></tr>
+                                {monthGroup.days.map((dayGroup) => (
+                                  <Fragment key={`${yearGroup.year}-${monthGroup.month}-${dayGroup.date}`}>
+                                    <tr className="wh-history-group day"><th colSpan={5}>{dayGroup.date}</th></tr>
+                                    {dayGroup.records.map((record) => (
+                                      <tr
+                                        key={record.id}
+                                        className="wh-history-row"
+                                        tabIndex={0}
+                                        onClick={() => openRecord(record)}
+                                        onKeyDown={(event) => {
+                                          if (event.target !== event.currentTarget) return;
+                                          if (event.key === "Enter" || event.key === " ") {
+                                            event.preventDefault();
+                                            openRecord(record);
+                                          }
+                                        }}
+                                      >
+                                        <td>{record.shift}</td>
+                                        <td>{record.outgoingNicName || record.nic}</td>
+                                        <td>{record.incomingNicName || record.payload?.incomingSigner || "Pending"}</td>
+                                        <td><span className={`wh-record-state ${record.rawStatus === "SIGNED_OFF" ? "signed" : "pending"}`}>{record.rawStatus === "SIGNED_OFF" ? "Signed off" : "In progress"}</span></td>
+                                        <td><button className="wh-button secondary compact" onClick={(event) => { event.stopPropagation(); openRecord(record); }}>View form</button></td>
+                                      </tr>
+                                    ))}
+                                  </Fragment>
+                                ))}
+                              </Fragment>
+                            ))}
+                          </Fragment>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!groupedHistory.length && <div className="wh-empty">{loadingScreen ? "Loading handover history…" : "No handovers have been recorded yet."}</div>}
+                  </div>
+                  <footer className="wh-record-pagination">
+                    <span>Showing {recordPagination.total ? (historyPage - 1) * recordPagination.pageSize + 1 : 0}–{Math.min(historyPage * recordPagination.pageSize, recordPagination.total)} of {recordPagination.total} handovers</span>
+                    <nav aria-label="Handover history pages">
+                      <button aria-label="Previous history page" disabled={historyPage <= 1} onClick={() => setHistoryPage((page) => page - 1)}>‹</button>
+                      <span>Page {historyPage} of {Math.max(recordPagination.pages, 1)}</span>
+                      <button aria-label="Next history page" disabled={historyPage >= recordPagination.pages} onClick={() => setHistoryPage((page) => page + 1)}>›</button>
+                    </nav>
+                  </footer>
+                </article>
+              </section>
+            )}
             {screen === "briefing" && (!isAdmin || role === "All access") && (
               <section className="wh-reference-form wh-briefing-page">
                 <div className="wh-form-grid wh-briefing-grid">
@@ -1450,7 +1585,7 @@ export default function WardHandoverApp() {
               </section>
             )}
 
-            {screen === "dashboard" && ["Ward manager", "All access"].includes(role) && (
+            {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
               <section className="wh-live-dashboard">
                 <div className="wh-dashboard-metrics">
                   <article className="wh-dashboard-metric green"><span>HANDOVERS TODAY</span><strong>{dashboard?.metrics?.handoversToday || 0} / {dashboard?.metrics?.handoversExpected || 3}</strong><small>{dashboard?.metrics?.handoversExpected - dashboard?.metrics?.handoversToday > 0 ? `${dashboard.metrics.handoversExpected - dashboard.metrics.handoversToday} shift${dashboard.metrics.handoversExpected - dashboard.metrics.handoversToday === 1 ? "" : "s"} pending` : "All shifts recorded"}</small></article>
@@ -1581,7 +1716,7 @@ export default function WardHandoverApp() {
             {screen === "users" && isAdmin && (
               <section className="wh-users-layout">
                 <div className="wh-users-main">
-                  {["Admin", "All access"].includes(role) && <article className="wh-panel wh-admin-panel wh-users-panel">
+                  {["Admin", "All access", "Super admin"].includes(role) && <article className="wh-panel wh-admin-panel wh-users-panel">
                     <div className="wh-admin-panel-heading"><strong>USERS</strong><span>Ward 3D accounts</span></div>
                     <div className="wh-user-filterbar">
                       <label className="wh-user-search"><Search size={15} /><input placeholder="Search staff by name or role…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
@@ -1636,7 +1771,7 @@ export default function WardHandoverApp() {
                     </table>{!accessRequests.length && <div className="wh-empty">No access requests are waiting.</div>}</div>
                   </article>
                 </div>
-                {newUserDialogOpen && ["Admin", "All access"].includes(role) && <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingUser) setNewUserDialogOpen(false); }}>
+                {newUserDialogOpen && ["Admin", "All access", "Super admin"].includes(role) && <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingUser) setNewUserDialogOpen(false); }}>
                   <form className="wh-record-modal wh-add-user-dialog" role="dialog" aria-modal="true" aria-labelledby="wh-add-user-title" onSubmit={createWardUser}>
                     <div className="wh-panel-heading between"><div><p className="wh-eyebrow">WARD 3D · ACCESS CONTROL</p><h2 id="wh-add-user-title">Add user</h2></div><button type="button" className="wh-icon-button" aria-label="Close dialog" disabled={savingUser} onClick={() => setNewUserDialogOpen(false)}><X size={18} /></button></div>
                     <label className="wh-field"><span>Full name</span><input required maxLength={120} value={newUser.name} onChange={(event) => setNewUser((current) => ({ ...current, name: event.target.value }))} /></label>
@@ -1700,7 +1835,7 @@ export default function WardHandoverApp() {
               </section>
             )}
 
-            {screen === "reports" && ["Ward manager", "All access"].includes(role) && (
+            {screen === "reports" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
               <section className="wh-reports-page">
                 <form className="wh-admin-filterbar wh-report-filterbar" onSubmit={(event) => event.preventDefault()}>
                   <label><span className="sr-only">Reporting period</span><select value={reportDays} onChange={(event) => setReportDays(Number(event.target.value))}><option value={7}>Period: Last 7 days</option><option value={30}>Period: Last 30 days</option><option value={90}>Period: Last 90 days</option><option value={365}>Period: Last 12 months</option></select></label>
@@ -1766,13 +1901,13 @@ export default function WardHandoverApp() {
               </section>
             )}
 
-            {screen === "retention" && ["Admin", "All access"].includes(role) && (
+            {screen === "retention" && ["Admin", "All access", "Super admin"].includes(role) && (
               <section className="wh-retention-page">
                 <article className="wh-panel wh-admin-panel wh-security-settings-card">
                   <div className="wh-admin-panel-heading"><strong>DATA PROTECTION &amp; SECURITY SETTINGS</strong><span>Changes are logged</span></div>
                   <div className="wh-security-settings-body">
-                    <div className="wh-security-setting-row"><span><strong>Retention period</strong><small>Handover records are reviewed after the selected period, following Trust policy.</small></span><select aria-label="Retention period" disabled={role !== "Admin" && role !== "All access"} value={retentionSettings.retentionYears} onChange={(event) => setRetentionSettings((current) => ({ ...current, retentionYears: Number(event.target.value) }))}>{[1, 2, 3, 5, 6, 7, 8, 10, 12, 15, 20, 30].map((years) => <option value={years} key={years}>{years} years</option>)}</select></div>
-                    <div className="wh-security-setting-row"><span><strong>Auto-lock after inactivity</strong><small>The screen locks and the user must sign in again.</small></span><select aria-label="Automatic session lock" disabled={role !== "Admin" && role !== "All access"} value={retentionSettings.autoLockMinutes} onChange={(event) => setRetentionSettings((current) => ({ ...current, autoLockMinutes: Number(event.target.value) }))}>{[2, 5, 10, 15, 30, 60].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}</select></div>
+                    <div className="wh-security-setting-row"><span><strong>Retention period</strong><small>Handover records are reviewed after the selected period, following Trust policy.</small></span><select aria-label="Retention period" disabled={!["Admin", "All access", "Super admin"].includes(role)} value={retentionSettings.retentionYears} onChange={(event) => setRetentionSettings((current) => ({ ...current, retentionYears: Number(event.target.value) }))}>{[1, 2, 3, 5, 6, 7, 8, 10, 12, 15, 20, 30].map((years) => <option value={years} key={years}>{years} years</option>)}</select></div>
+                    <div className="wh-security-setting-row"><span><strong>Auto-lock after inactivity</strong><small>The screen locks and the user must sign in again.</small></span><select aria-label="Automatic session lock" disabled={!["Admin", "All access", "Super admin"].includes(role)} value={retentionSettings.autoLockMinutes} onChange={(event) => setRetentionSettings((current) => ({ ...current, autoLockMinutes: Number(event.target.value) }))}>{[2, 5, 10, 15, 30, 60].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}</select></div>
                     <div className="wh-security-setting-row policy"><span><strong>Block screenshots / downloads</strong><small>Browser screenshots cannot be blocked here. Signed PDF downloads remain available to authorised users.</small></span><span className="wh-policy-status">Not enforced</span></div>
                     <div className="wh-security-setting-row policy"><span><strong>Exports hide patient identifiers</strong><small>Reports and exports contain aggregate counts only.</small></span><span className="wh-policy-status enabled">Enforced</span></div>
                     <div className="wh-security-setting-row policy"><span><strong>Require incoming NIC sign-off</strong><small>Two-person verification is required by the handover API.</small></span><span className="wh-policy-status enabled">Required</span></div>
@@ -1834,7 +1969,36 @@ export default function WardHandoverApp() {
           </form>
         </div>
       )}
-      {selectedRecord && <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRecord(null); }}><section className="wh-record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title"><div className="wh-panel-heading between"><div><p className="wh-eyebrow">WARD 3D · READ ONLY</p><h2 id="record-modal-title">{new Date(selectedRecord.handoverDate).toLocaleDateString("en-GB")} · {selectedRecord.shift} shift</h2><p>{selectedRecord.nurseInChargeName || "Nurse in charge"} · {displayStatus(selectedRecord.status)}</p></div><button className="wh-icon-button" aria-label="Close record" onClick={() => setSelectedRecord(null)}><X size={18} /></button></div><div className="wh-record-modal-content"><div>{getHandoverDetailRows(selectedRecord.payload).map(({ label, value }, index) => <Fragment key={`${label}-${index}`}><strong>{label}</strong><span>{value}</span></Fragment>)}<strong>Sign-off</strong><span>{selectedRecord.signedOffAt ? `Signed ${formatDateTime(selectedRecord.signedOffAt)} · outgoing ${selectedRecord.outgoingNicName || "—"} · incoming ${selectedRecord.incomingNicName || "—"}` : "Not signed off"}</span></div></div><div className="wh-record-modal-actions"><button className="wh-button secondary" onClick={() => setSelectedRecord(null)}>Close</button>{selectedRecord.status === "SIGNED_OFF" && <button className="wh-button primary" onClick={() => downloadHandoverPdf(selectedRecord)}><Download size={16} /> Download signed PDF</button>}</div></section></div>}
+      {selectedRecord && (
+        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRecord(null); }}>
+          <section className="wh-record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+            <div className="wh-panel-heading between">
+              <div>
+                <p className="wh-eyebrow">WARD 3D · READ ONLY</p>
+                <h2 id="record-modal-title">{new Date(selectedRecord.handoverDate).toLocaleDateString("en-GB")} · {selectedRecord.shift} shift</h2>
+                <p>{selectedRecord.nurseInChargeName || "Nurse in charge"} · {displayStatus(selectedRecord.status)}</p>
+              </div>
+              <button className="wh-icon-button" aria-label="Close record" onClick={() => setSelectedRecord(null)}><X size={18} /></button>
+            </div>
+            <div className="wh-record-modal-content">
+              <div>
+                <strong>Nurse in charge</strong><span>{selectedRecord.nurseInChargeName || "—"}</span>
+                <strong>Handed over by</strong><span>{selectedRecord.outgoingNicName || selectedRecord.nurseInChargeName || "—"}</span>
+                <strong>Handed over to</strong><span>{selectedRecord.incomingNicName || selectedRecord.payload?.incomingSigner || "Pending"}</span>
+                {getHandoverDetailRows(selectedRecord.payload).map(({ label, value }, index) => (
+                  <Fragment key={`${label}-${index}`}><strong>{label}</strong><span>{value}</span></Fragment>
+                ))}
+                <strong>Signed off</strong><span>{selectedRecord.signedOffAt ? formatDateTime(selectedRecord.signedOffAt) : "Not signed off"}</span>
+              </div>
+            </div>
+            <div className="wh-record-modal-actions">
+              <button className="wh-button secondary" onClick={() => setSelectedRecord(null)}>Close</button>
+              <button className="wh-button secondary" onClick={() => window.print()}><Printer size={16} /> Print form</button>
+              {selectedRecord.status === "SIGNED_OFF" && <button className="wh-button primary" onClick={() => downloadHandoverPdf(selectedRecord)}><Download size={16} /> Download signed PDF</button>}
+            </div>
+          </section>
+        </div>
+      )}
       {toast && <div className="wh-toast" role="status"><CheckCircle2 size={18} />{toast}<button onClick={() => setToast("")} aria-label="Dismiss"><X size={15} /></button></div>}
     </main>
   );

@@ -9,7 +9,7 @@ export async function GET(request) {
     if (!user) {
       return NextResponse.json({ error: "You must sign in to view Ward 3D settings." }, { status: 401 });
     }
-    const isAdmin = hasWardRole(user, ["Admin"]);
+    const isAdmin = hasWardRole(user, ["Admin"]) || user.wardRole === "Super admin";
     if (!isAdmin) {
       if (hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "IG auditor"])) {
         const config = await getWardConfiguration(prisma, "data-retention", DEFAULT_WARD_SETTINGS);
@@ -49,7 +49,7 @@ export async function GET(request) {
 export async function PATCH(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["Admin"])) {
+    if (!hasWardRole(user, ["Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only an administrator can change data and retention settings." }, { status: user ? 403 : 401 });
     }
     const body = await request.json();

@@ -91,7 +91,7 @@ function csvEscape(value) {
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, auditReaders)) {
+    if (!hasWardRole(user, auditReaders) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to view the audit log." }, { status: user ? 403 : 401 });
     }
 
@@ -99,7 +99,7 @@ export async function GET(request) {
     const [data, users, actions] = await Promise.all([
       getAuditData(filters),
       prisma.user.findMany({
-        where: { role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor"] } },
+        where: { role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "Super admin", "super admin", "superadmin", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor"] } },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
@@ -121,7 +121,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["Ward manager", "Admin"])) {
+    if (!hasWardRole(user, ["Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to export Ward 3D audit information." }, { status: user ? 403 : 401 });
     }
     const body = await request.json();

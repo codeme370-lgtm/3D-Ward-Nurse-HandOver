@@ -6,10 +6,10 @@ import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "Admin"])) {
+    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to load the handover form." }, { status: user ? 403 : 401 });
     }
-    const canManage = hasWardRole(user, ["Admin"]);
+    const canManage = hasWardRole(user, ["Admin"]) || user?.wardRole === "Super admin";
     const [config, draft, historyEvents] = await Promise.all([
       getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM),
       canManage ? prisma.wardConfiguration.findUnique({ where: { key: "handover-form-draft" } }) : null,
@@ -47,7 +47,7 @@ export async function GET(request) {
 export async function PATCH(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["Admin"])) {
+    if (!hasWardRole(user, ["Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only an administrator can publish form settings." }, { status: user ? 403 : 401 });
     }
     const body = await request.json();

@@ -9,7 +9,7 @@ const wardRoles = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["Admin"])) {
+    if (!hasWardRole(user, ["Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only an administrator can manage Ward 3D users." }, { status: user ? 403 : 401 });
     }
 
@@ -29,7 +29,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const actor = await getWardUser(request);
-    if (!hasWardRole(actor, ["Admin"])) {
+    if (!hasWardRole(actor, ["Admin"]) && actor?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only an administrator can create Ward 3D users." }, { status: actor ? 403 : 401 });
     }
 
@@ -76,7 +76,7 @@ export async function POST(request) {
 export async function PATCH(request) {
   try {
     const actor = await getWardUser(request);
-    if (!hasWardRole(actor, ["Admin"])) {
+    if (!hasWardRole(actor, ["Admin"]) && actor?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only an administrator can change Ward 3D user roles." }, { status: actor ? 403 : 401 });
     }
     const body = await request.json();

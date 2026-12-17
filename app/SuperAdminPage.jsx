@@ -1,9 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, LogOut, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Database,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+
+const adminPages = [
+  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Handover records", href: "/admin/handover-records", icon: FileText },
+  { label: "Users & roles", href: "/admin/users-roles", icon: Users },
+  { label: "Form settings", href: "/admin/form-settings", icon: Settings2 },
+  { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+  { label: "Audit log", href: "/admin/audit-log", icon: Search },
+  { label: "Data & retention", href: "/admin/data-retention", icon: Database },
+];
 
 function formatRequestedAt(value) {
   return new Date(value).toLocaleString("en-GB", {
@@ -21,6 +46,7 @@ export default function SuperAdminPage() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -103,68 +129,88 @@ export default function SuperAdminPage() {
         <div className="wh-topbar-title">Access review</div>
         <div className="wh-topbar-tools">
           <span className="wh-user-chip"><ShieldCheck size={16} /><span><strong>{user.name}</strong><small>Super admin</small></span></span>
+          <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
           <button className="wh-icon-button" onClick={handleSignOut} aria-label="Sign out"><LogOut size={17} /></button>
         </div>
       </header>
 
-      <section className="wh-super-admin-content">
-        <header className="wh-dashboard-header">
-          <div>
-            <h1>Access requests</h1>
-            <p>Approve requests to create active Ward 3D accounts, or decline them.</p>
+      <div className="wh-workspace wh-super-admin-workspace">
+        <aside className={`wh-sidebar wh-super-admin-sidebar ${menuOpen ? "open" : ""}`}>
+          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D administration</small></Link>
+          <div className="wh-sidebar-heading">SUPER ADMIN</div>
+          <Link className="wh-side-link active" href="/super-admin" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Access requests</span></Link>
+          <div className="wh-sidebar-heading">ADMIN PAGES</div>
+          {adminPages.map(({ label, href, icon: Icon }) => (
+            <Link className="wh-side-link" href={href} key={href} onClick={() => setMenuOpen(false)}>
+              <Icon size={18} /><span>{label}</span>
+            </Link>
+          ))}
+          <div className="wh-sidebar-bottom">
+            <div className="wh-dashboard-sidebar-user">
+              <span className="wh-sidebar-user-details"><strong>{user.name}</strong><small>Super admin</small></span>
+              <button className="wh-sidebar-signout" onClick={handleSignOut}>Sign out</button>
+            </div>
           </div>
-          <div><button className="wh-button secondary compact" onClick={loadRequests} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button></div>
-        </header>
+        </aside>
+        <section className="wh-super-admin-content">
+          <header className="wh-dashboard-header">
+            <div>
+              <h1>Access requests</h1>
+              <p>Approve requests to create active Ward 3D accounts, or decline them.</p>
+            </div>
+            <div><button className="wh-button secondary compact" onClick={loadRequests} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button></div>
+          </header>
 
-        <article className="wh-panel wh-admin-panel wh-super-admin-requests">
-          <div className="wh-admin-panel-heading"><strong>PENDING REQUESTS</strong><span>{requests.length} waiting</span></div>
-          {error && <p className="wh-auth-error" role="alert">{error}</p>}
-          {message && <p className="wh-super-admin-success" role="status">{message}</p>}
-          <div className="wh-table-wrap">
-            <table className="wh-table wh-requests-table">
-              <thead><tr><th>APPLICANT</th><th>ROLE REQUESTED</th><th>STATUS</th><th>DECISION</th></tr></thead>
-              <tbody>{requests.map((accessRequest) => (
-                <tr key={accessRequest.id}>
-                  <td>
-                    <strong>{accessRequest.name}</strong>
-                    <small className="wh-table-sub">{accessRequest.email}</small>
-                    <small className="wh-table-sub">Staff no. {accessRequest.staffNumber} · Ward {accessRequest.ward}</small>
-                    <small className="wh-table-sub">Approver: {accessRequest.approverName}</small>
-                    <small className="wh-table-sub">Requested {formatRequestedAt(accessRequest.requestedAt)}</small>
-                  </td>
-                  <td>
-                    <span className={`wh-role-pill ${accessRequest.requestedRole.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{accessRequest.requestedRole}</span>
-                    <select
-                      aria-label={`Role to grant to ${accessRequest.name}`}
-                      value={roles[accessRequest.id] || accessRequest.requestedRole}
-                      onChange={(event) => setRoles((current) => ({ ...current, [accessRequest.id]: event.target.value }))}
-                      disabled={busyId === accessRequest.id}
-                    >
-                      <option>Ward staff</option>
-                      <option>NIC</option>
-                      <option>Ward manager</option>
-                      <option>All access</option>
-                    </select>
-                  </td>
-                  <td><span className="wh-record-state pending">{accessRequest.status}</span></td>
-                  <td>
-                    <div className="wh-user-actions">
-                      <button className="primary" disabled={busyId === accessRequest.id} onClick={() => decideRequest(accessRequest, "APPROVE")}>
-                        <CheckCircle2 size={14} /> {busyId === accessRequest.id ? "Saving…" : "Approve"}
-                      </button>
-                      <button className="danger" disabled={busyId === accessRequest.id} onClick={() => decideRequest(accessRequest, "DECLINE")}>
-                        <XCircle size={14} /> Decline
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-            {!loading && requests.length === 0 && <div className="wh-empty">There are no pending access requests.</div>}
-            {loading && <div className="wh-empty">Loading access requests…</div>}
-          </div>
-        </article>
-      </section>
+          <article className="wh-panel wh-admin-panel wh-super-admin-requests">
+            <div className="wh-admin-panel-heading"><strong>PENDING REQUESTS</strong><span>{requests.length} waiting</span></div>
+            {error && <p className="wh-auth-error" role="alert">{error}</p>}
+            {message && <p className="wh-super-admin-success" role="status">{message}</p>}
+            <div className="wh-table-wrap">
+              <table className="wh-table wh-requests-table">
+                <thead><tr><th>APPLICANT</th><th>ROLE REQUESTED</th><th>STATUS</th><th>DECISION</th></tr></thead>
+                <tbody>{requests.map((accessRequest) => (
+                  <tr key={accessRequest.id}>
+                    <td>
+                      <strong>{accessRequest.name}</strong>
+                      <small className="wh-table-sub">{accessRequest.email}</small>
+                      <small className="wh-table-sub">Staff no. {accessRequest.staffNumber} · Ward {accessRequest.ward}</small>
+                      <small className="wh-table-sub">Approver: {accessRequest.approverName}</small>
+                      <small className="wh-table-sub">Requested {formatRequestedAt(accessRequest.requestedAt)}</small>
+                    </td>
+                    <td>
+                      <span className={`wh-role-pill ${accessRequest.requestedRole.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{accessRequest.requestedRole}</span>
+                      <select
+                        aria-label={`Role to grant to ${accessRequest.name}`}
+                        value={roles[accessRequest.id] || accessRequest.requestedRole}
+                        onChange={(event) => setRoles((current) => ({ ...current, [accessRequest.id]: event.target.value }))}
+                        disabled={busyId === accessRequest.id}
+                      >
+                        <option>Ward staff</option>
+                        <option>NIC</option>
+                        <option>Ward manager</option>
+                        <option>All access</option>
+                      </select>
+                    </td>
+                    <td><span className="wh-record-state pending">{accessRequest.status}</span></td>
+                    <td>
+                      <div className="wh-user-actions">
+                        <button className="primary" disabled={busyId === accessRequest.id} onClick={() => decideRequest(accessRequest, "APPROVE")}>
+                          <CheckCircle2 size={14} /> {busyId === accessRequest.id ? "Saving…" : "Approve"}
+                        </button>
+                        <button className="danger" disabled={busyId === accessRequest.id} onClick={() => decideRequest(accessRequest, "DECLINE")}>
+                          <XCircle size={14} /> Decline
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              {!loading && requests.length === 0 && <div className="wh-empty">There are no pending access requests.</div>}
+              {loading && <div className="wh-empty">Loading access requests…</div>}
+            </div>
+          </article>
+        </section>
+      </div>
     </main>
   );
 }

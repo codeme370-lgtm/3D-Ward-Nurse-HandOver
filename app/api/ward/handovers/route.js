@@ -25,7 +25,7 @@ function getDateFromSearch(value) {
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, readRoles)) {
+    if (!hasWardRole(user, readRoles) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to view handover records." }, { status: user ? 403 : 401 });
     }
 

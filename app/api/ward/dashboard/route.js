@@ -45,7 +45,7 @@ function extractFlags(record) {
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["Ward manager"])) {
+    if (!hasWardRole(user, ["Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "Only a ward manager can view the ward dashboard." }, { status: user ? 403 : 401 });
     }
     const now = new Date();

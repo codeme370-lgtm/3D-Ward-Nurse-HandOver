@@ -6,7 +6,7 @@ import { buildHandoverPdf } from "@/lib/wardPdf";
 export async function GET(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager"])) {
+    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to access handover PDFs." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;

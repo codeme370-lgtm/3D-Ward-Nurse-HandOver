@@ -3899,9 +3899,74 @@
 }
 
 .wh-super-admin-content {
-  width: min(1440px, 100%);
-  margin: 0 auto;
+  min-width: 0;
+  flex: 1;
   padding: 26px 30px 48px;
+}
+
+.wh-super-admin-workspace {
+  min-height: calc(100vh - 64px);
+}
+
+.wh-super-admin-workspace .wh-super-admin-sidebar {
+  position: sticky;
+  top: 64px;
+  width: 220px;
+  height: calc(100vh - 64px);
+  flex: 0 0 220px;
+  border-right: 0;
+  background: #1c3c8b;
+  padding: 0 10px 13px;
+}
+
+.wh-super-admin-sidebar .wh-dashboard-brand {
+  min-height: 65px;
+}
+
+.wh-super-admin-sidebar .wh-sidebar-heading {
+  margin: 12px 8px 8px;
+  color: #a7b9e8;
+  font-size: 9px;
+  letter-spacing: .1em;
+}
+
+.wh-super-admin-sidebar .wh-side-link {
+  min-height: 38px;
+  gap: 9px;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: #d2def9;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.wh-super-admin-sidebar .wh-side-link + .wh-side-link {
+  margin-top: 3px;
+}
+
+.wh-super-admin-sidebar .wh-side-link svg {
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #385aa5;
+  color: #c3d2f5;
+}
+
+.wh-super-admin-sidebar .wh-side-link:hover,
+.wh-super-admin-sidebar .wh-side-link.active {
+  background: #fff;
+  color: #2447a6;
+}
+
+.wh-super-admin-sidebar .wh-side-link:hover svg,
+.wh-super-admin-sidebar .wh-side-link.active svg {
+  background: #2447a6;
+  color: #fff;
+}
+
+.wh-super-admin-sidebar .wh-sidebar-bottom {
+  margin-top: auto;
 }
 
 .wh-super-admin-content .wh-dashboard-header {
@@ -3947,6 +4012,23 @@
 }
 
 @media (max-width: 760px) {
+  .wh-super-admin-workspace .wh-sidebar {
+    position: fixed;
+    z-index: 15;
+    top: 58px;
+    bottom: 0;
+    left: 0;
+    width: 220px;
+    height: auto;
+    transform: translateX(-102%);
+    transition: transform .18s ease;
+    box-shadow: 8px 0 20px #1a2b4a1a;
+  }
+
+  .wh-super-admin-workspace .wh-sidebar.open {
+    transform: translateX(0);
+  }
+
   .wh-super-admin-content {
     padding: 18px 12px 32px;
   }
@@ -4014,7 +4096,15 @@
   .wh-nurse-tabs,
   .wh-form-navigation,
   .wh-app-footer,
+  .wh-shared-footer,
   .wh-toast {
+    display: none !important;
+  }
+  .wh-printing-record > :not(.wh-modal-backdrop) {
+    display: none !important;
+  }
+  .wh-printing-record .wh-record-modal-actions,
+  .wh-printing-record .wh-record-modal .wh-icon-button {
     display: none !important;
   }
   .wh-modal-backdrop {
@@ -4204,6 +4294,106 @@
   min-height: 100%;
   flex-direction: column;
   gap: 12px;
+}
+
+.wh-history-page {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wh-history-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.wh-history-heading .wh-eyebrow {
+  margin: 0 0 4px;
+  color: #64728e;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.wh-history-heading h1 {
+  margin: 0;
+  color: #1d376f;
+  font-size: 22px;
+}
+
+.wh-history-heading p:last-child {
+  margin: 6px 0 0;
+  color: #6c7b96;
+  font-size: 11px;
+}
+
+.wh-history-panel {
+  overflow: hidden;
+  border: 1px solid #2447a6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.wh-history-table {
+  min-width: 640px;
+}
+
+.wh-history-table thead th {
+  height: 32px;
+  background: #f0f3fa;
+  padding: 0 10px;
+  color: #2447a6;
+  font-size: 8px;
+}
+
+.wh-history-table .wh-history-group th {
+  height: 29px;
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.wh-history-table .wh-history-group.year th {
+  background: #e4ebfa;
+  color: #1c3c8b;
+  font-size: 12px;
+}
+
+.wh-history-table .wh-history-group.month th {
+  background: #f0f3fa;
+  color: #2447a6;
+  font-size: 10px;
+}
+
+.wh-history-table .wh-history-group.day th {
+  background: #fafbfe;
+  color: #536687;
+  font-size: 9px;
+}
+
+.wh-history-table .wh-history-row {
+  cursor: pointer;
+}
+
+.wh-history-table .wh-history-row:hover,
+.wh-history-table .wh-history-row:focus {
+  outline: 2px solid #2447a6;
+  outline-offset: -2px;
+  background: #f5f8ff;
+}
+
+.wh-history-table .wh-history-row td {
+  padding: 7px 10px;
+  font-size: 10px;
+}
+
+.wh-history-table .wh-history-row td:last-child {
+  text-align: right;
+}
+
+.wh-history-panel .wh-record-pagination {
+  border-top: 1px solid #e8edf5;
 }
 
 .wh-cover-actions .wh-button {
