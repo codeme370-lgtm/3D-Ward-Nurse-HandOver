@@ -1063,7 +1063,8 @@ export default function WardHandoverApp() {
     }
   }
 
-  const canEditForm = (role === "NIC" || role === "All access") && Boolean(activeRecord) && (role === "All access" || activeRecord.nurseInChargeId === user?.id) && !isLocked;
+  const canEditForm = ["NIC", "Ward staff", "All access"].includes(role) && Boolean(activeRecord) && !isLocked;
+  const canSignOffHandover = canEditForm && (role === "All access" || (role === "NIC" && activeRecord.nurseInChargeId === user?.id));
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -1327,9 +1328,9 @@ export default function WardHandoverApp() {
         </div>
       </header>
 
-      <div className={`wh-workspace ${adminWorkspace ? "wh-dashboard-workspace" : ""}`}>
+      <div className={`wh-workspace ${adminWorkspace ? "wh-dashboard-workspace wh-super-admin-workspace" : ""}`}>
         {isAdmin && (
-          <aside className={`wh-sidebar ${menuOpen ? "open" : ""}`}>
+          <aside className={`wh-sidebar ${adminWorkspace ? "wh-super-admin-sidebar" : ""} ${menuOpen ? "open" : ""}`}>
             {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · Ward 3D Handover</small></a>}
             <div className="wh-sidebar-heading">{adminWorkspace || screen === "dashboard" ? "ADMINISTRATION" : "WARD MANAGEMENT"}</div>
             {activeScreens.map(({ id, label, icon: Icon }) => (
@@ -1353,7 +1354,7 @@ export default function WardHandoverApp() {
           </aside>
         )}
 
-        <section className={`wh-content ${isAdmin ? "admin-content" : ""} ${adminWorkspace ? "wh-dashboard-content" : ""}`}>
+        <section className={`wh-content ${isAdmin ? "admin-content" : ""} ${adminWorkspace ? "wh-dashboard-content wh-super-admin-content" : ""}`}>
           {!isAdmin && (
             <nav className="wh-nurse-tabs" aria-label="Handover sections">
               {nurseScreens.map(({ id, label }) => (
@@ -1572,7 +1573,7 @@ export default function WardHandoverApp() {
                 <div className="wh-signoff-actions">
                   <button className="wh-button secondary" onClick={() => setScreen("specialist")}><ArrowLeft size={16} /> Surgical &amp; Specialist</button>
                   <div>
-                    <button className="wh-button primary" disabled={!canEditForm || saving} onClick={() => {
+                    <button className="wh-button primary" disabled={!canSignOffHandover || saving} onClick={() => {
                       if (!signoffChecks.every(({ id }) => form.checks[id] === true)) {
                         notify("Complete all six safety checks before signing off.");
                         return;

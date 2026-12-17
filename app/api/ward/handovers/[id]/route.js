@@ -50,8 +50,8 @@ export async function GET(request, { params }) {
 export async function PATCH(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC"])) {
-      return NextResponse.json({ error: "Only an active NIC or All access account can edit a handover." }, { status: user ? 403 : 401 });
+    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
+      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can edit a handover." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;
     const body = await request.json();
@@ -60,10 +60,6 @@ export async function PATCH(request, { params }) {
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
-    const canEditAnyHandover = user.wardRole === "All access";
-    if (record.nurseInChargeId !== user.id && !canEditAnyHandover) {
-      return NextResponse.json({ error: "Only the NIC who started this handover can edit it." }, { status: 403 });
-    }
     if (record.status !== "IN_PROGRESS") {
       return NextResponse.json({ error: "Signed-off handovers are locked and cannot be edited." }, { status: 409 });
     }
@@ -84,7 +80,6 @@ export async function PATCH(request, { params }) {
       const updated = await transaction.wardHandover.updateMany({
         where: {
           id,
-          ...(!canEditAnyHandover ? { nurseInChargeId: user.id } : {}),
           status: "IN_PROGRESS",
           updatedAt: record.updatedAt,
         },

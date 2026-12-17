@@ -5715,62 +5715,65 @@
 
 .wh-ward-admin-app .wh-dashboard-workspace {
   height: auto;
-  min-height: 100vh;
+  min-height: calc(100vh - 64px);
   flex: 1 0 auto;
   align-items: stretch;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar {
-  width: 270px;
-  flex: 0 0 270px;
-  padding: 20px 15px 17px;
+  position: sticky;
+  top: 64px;
+  width: 220px;
+  height: calc(100vh - 64px);
+  flex: 0 0 220px;
+  padding: 0 10px 13px;
 }
 
 .wh-ward-admin-app .wh-dashboard-brand {
-  min-height: 108px;
+  min-height: 65px;
   justify-content: center;
-  border-bottom: 1px solid #ffffff2b;
-  padding: 0 22px;
+  padding: 0 8px;
 }
 
 .wh-ward-admin-app .wh-dashboard-brand strong {
-  font-size: 27px;
-}
-
-.wh-ward-admin-app .wh-dashboard-brand small {
-  margin-top: 8px;
   font-size: 15px;
 }
 
+.wh-ward-admin-app .wh-dashboard-brand small {
+  margin-top: 5px;
+  font-size: 9px;
+}
+
 .wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar-heading {
-  margin: 29px 22px 13px;
-  font-size: 13px;
-  letter-spacing: .15em;
+  margin: 12px 8px 8px;
+  font-size: 9px;
+  letter-spacing: .1em;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-side-link {
-  min-height: 57px;
-  gap: 16px;
-  border-radius: 13px;
-  padding: 0 17px;
-  font-size: 17px;
+  min-height: 38px;
+  gap: 9px;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 11px;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-side-link + .wh-side-link {
-  margin-top: 5px;
+  margin-top: 3px;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-side-link svg {
-  width: 23px;
-  height: 23px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #385aa5;
+  color: #c3d2f5;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-side-link.active svg {
-  background: transparent;
-  color: #2447a6;
+  background: #2447a6;
+  color: #fff;
 }
 
 .wh-ward-admin-app .wh-dashboard-workspace .wh-side-link.active {
@@ -5778,33 +5781,23 @@
 }
 
 .wh-ward-admin-app .wh-count {
-  min-width: 27px;
-  height: 27px;
+  min-width: 22px;
+  height: 22px;
   background: #ffce37;
   color: #443607;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 11px;
 }
 
 .wh-ward-admin-app .wh-dashboard-sidebar-user {
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
-  align-items: center;
-  gap: 4px 14px;
-  padding: 20px 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-top: 1px solid #ffffff24;
+  padding: 13px 8px 0;
 }
 
 .wh-sidebar-avatar {
-  display: grid;
-  width: 60px;
-  height: 60px;
-  grid-row: span 2;
-  place-items: center;
-  border-radius: 50%;
-  background: #ffce37;
-  color: #2447a6;
-  font-size: 22px;
-  font-weight: 800;
+  display: none;
 }
 
 .wh-sidebar-user-details {
@@ -5816,39 +5809,39 @@
 .wh-ward-admin-app .wh-dashboard-sidebar-user .wh-sidebar-user-details strong {
   overflow: hidden;
   color: #fff;
-  font-size: 17px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .wh-ward-admin-app .wh-dashboard-sidebar-user .wh-sidebar-user-details small {
   color: #c1d0f1;
-  font-size: 15px;
+  font-size: 9px;
 }
 
 .wh-sidebar-back,
 .wh-sidebar-signout {
   grid-column: 1 / -1;
   display: flex;
-  min-height: 50px;
+  min-height: 38px;
   align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 1px solid #91a5d6;
-  border-radius: 11px;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
-  color: #fff;
-  font-size: 16px;
+  padding: 0 9px;
+  color: #d2def9;
+  font-size: 11px;
   font-weight: 700;
 }
 
 .wh-sidebar-back {
-  margin-top: 19px;
+  margin-top: 5px;
 }
 
 .wh-sidebar-signout {
-  min-height: 42px;
-  border-color: transparent;
+  min-height: 38px;
   color: #c1d0f1;
 }
 
@@ -6080,7 +6073,7 @@ body > .wh-auth-loading {
 
 .wh-ward-admin-app .wh-admin-page-main,
 .wh-ward-admin-app .wh-dashboard-main-area {
-  padding-bottom: clamp(28px, 4vw, 48px) !important;
+  padding: 0 !important;
 }
 
 @media (max-width: 650px) {
@@ -6090,5 +6083,82 @@ body > .wh-auth-loading {
 
   .wh-auth-form-shell {
     min-height: 0;
+  }
+}
+
+.wh-ward-admin-app {
+  background: #f3f6fb;
+}
+
+.wh-ward-admin-app > .wh-topbar {
+  display: flex;
+  min-height: 64px;
+  flex: 0 0 64px;
+}
+
+.wh-ward-admin-app .wh-dashboard-workspace {
+  height: auto;
+  min-height: calc(100vh - 64px);
+}
+
+.wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar {
+  top: 64px;
+  height: calc(100vh - 64px);
+}
+
+.wh-ward-admin-app .wh-dashboard-content {
+  min-height: calc(100vh - 64px);
+  background: #f3f6fb;
+}
+
+.wh-ward-admin-app .wh-super-admin-content {
+  padding: 26px 30px 48px;
+}
+
+.wh-ward-admin-app .wh-dashboard-header {
+  margin-bottom: 20px;
+}
+
+.wh-ward-admin-app .wh-admin-page-main,
+.wh-ward-admin-app .wh-dashboard-main-area {
+  min-height: 0;
+  padding: 0 !important;
+}
+
+@media (max-width: 760px) {
+  .wh-ward-admin-app .wh-dashboard-workspace {
+    display: block;
+    min-height: calc(100vh - 58px);
+  }
+
+  .wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar {
+    position: fixed;
+    z-index: 15;
+    top: 58px;
+    bottom: 0;
+    left: 0;
+    width: 220px;
+    height: auto;
+    transform: translateX(-102%);
+    transition: transform .18s ease;
+    box-shadow: 8px 0 20px #1a2b4a1a;
+  }
+
+  .wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .wh-ward-admin-app .wh-super-admin-content {
+    padding: 18px 12px 32px;
+  }
+
+  .wh-ward-admin-app .wh-topbar .wh-mobile-menu {
+    display: none !important;
+  }
+
+  .wh-ward-admin-app .wh-admin-page-main,
+  .wh-ward-admin-app .wh-dashboard-main-area {
+    min-height: 0;
+    padding: 0 !important;
   }
 }
