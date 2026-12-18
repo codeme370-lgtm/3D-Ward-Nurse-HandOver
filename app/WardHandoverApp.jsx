@@ -160,7 +160,7 @@ function CoverPage({
         <footer className="wh-public-cover-footer">
           <span>Ward 3D · NIC Safety Briefing &amp; Handover · Contains patient information</span>
           {authenticated ? (
-            <button type="button" onClick={() => onNavigate("briefing")} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
+            <button type="button" onClick={onPrimaryAction} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
           ) : (
             <Link href="/sign-in">Start briefing <ArrowRight size={15} /></Link>
           )}
