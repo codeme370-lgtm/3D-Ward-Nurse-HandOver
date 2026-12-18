@@ -51,7 +51,7 @@ export default function SuperAdminSignupPage() {
     <main className="wh-auth-page">
       <aside className="wh-auth-visual">
         <div className="wh-auth-trust"><HeartPulse size={21} /><span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span></div>
-        <div className="wh-auth-title"><h1>SUPER ADMIN</h1><h2>Secure account setup</h2><p>Set up the one-time administrator account to review and decide ward access requests.</p></div>
+        <div className="wh-auth-title"><h1>SUPER ADMIN</h1><h2>Secure account setup</h2><p>Each configured administrator email can create its own account to review and decide ward access requests.</p></div>
         <small className="wh-auth-credit">Ward 3D · Access control</small>
       </aside>
       <section className="wh-auth-form-shell">
@@ -59,13 +59,13 @@ export default function SuperAdminSignupPage() {
           {submitted ? (
             <div className="wh-auth-success">
               <CheckCircle2 size={44} />
-              <h2>Setup complete</h2>
+              <h2>Account created</h2>
               <p>Use the regular sign-in page to access the Super Admin dashboard.</p>
               <Link href="/sign-in" className="wh-auth-submit">Go to sign in</Link>
             </div>
           ) : (
             <>
-              <p className="wh-auth-kicker">ONE-TIME SETUP</p>
+              <p className="wh-auth-kicker">AUTHORIZED ADMIN SIGNUP</p>
               <h2 className="wh-auth-heading">Super Admin signup</h2>
               <p className="wh-auth-intro">Set up the administrator account and its clinical staff identity. The staff ID and role let you take part in handovers as well as administer the system.</p>
               <form className="wh-auth-fields" onSubmit={handleSubmit}>

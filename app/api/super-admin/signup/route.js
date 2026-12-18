@@ -35,14 +35,6 @@ export async function POST(request) {
       return NextResponse.json({ error: "Passwords do not match." }, { status: 400 });
     }
 
-    const existingSuperAdmin = await prisma.user.findFirst({
-      where: { role: { in: ["Super admin", "super admin", "superadmin"] } },
-      select: { id: true },
-    });
-    if (existingSuperAdmin) {
-      return NextResponse.json({ error: "Super Admin setup has already been completed. Sign in with the configured administrator account." }, { status: 409 });
-    }
-
     const passwordHash = hashPassword(password);
     await prisma.$transaction(async (transaction) => {
       const createdUser = await transaction.user.create({
@@ -64,7 +56,7 @@ export async function POST(request) {
     return NextResponse.json({ message: "Super Admin account created. Sign in using the regular sign-in page." }, { status: 201 });
   } catch (error) {
     if (error?.code === "P2002") {
-      return NextResponse.json({ error: "An account already exists for the configured administrator email or staff ID." }, { status: 409 });
+      return NextResponse.json({ error: "An account already exists for that email address or staff ID." }, { status: 409 });
     }
     console.error("Unable to create the Super Admin account:", error);
     return NextResponse.json({ error: "Unable to complete Super Admin signup." }, { status: 500 });
