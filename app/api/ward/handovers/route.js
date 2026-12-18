@@ -155,7 +155,7 @@ export async function POST(request) {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
       if (latest?.status === "IN_PROGRESS") {
-        if (latest.nurseInChargeId === user.id || user.wardRole === "All access") {
+        if (latest.nurseInChargeId === user.id) {
           await transaction.wardAuditEvent.create({
             data: {
               actorUserId: user.id,
@@ -167,9 +167,9 @@ export async function POST(request) {
           });
           return { record: latest, resumed: true };
         }
-        return { conflict: true };
+        return { notSelectedRecipient: true };
       }
-      if (latest?.status === "SIGNED_OFF" && latest.incomingNicId && latest.incomingNicId !== user.id && user.wardRole !== "All access") {
+      if (latest && (latest.status !== "SIGNED_OFF" || latest.incomingNicId !== user.id)) {
         return { notSelectedRecipient: true };
       }
 
@@ -203,9 +203,6 @@ export async function POST(request) {
       });
       return { record: created, resumed: false };
     }, { isolationLevel: "Serializable" });
-    if (result.conflict) {
-      return NextResponse.json({ error: "An in-progress handover already exists for this date and shift." }, { status: 409 });
-    }
     if (result.notSelectedRecipient) {
       return NextResponse.json({ error: "You are not the selected incoming nurse for the latest handover. Sign in with the selected account." }, { status: 403 });
     }
@@ -230,7 +227,7 @@ export async function POST(request) {
       }, { status: 409 });
     }
     if (error?.code === "P2034") {
-      return NextResponse.json({ error: "Another handover was started at the same time. Reload and try again." }, { status: 409 });
+      return NextResponse.json({ error: "Another nurse initiated this handover first. You are not the selected incoming nurse." }, { status: 403 });
     }
     console.error("Unable to start Ward 3D handover:", error);
     return NextResponse.json({ error: "Unable to start a new handover." }, { status: 500 });

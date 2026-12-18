@@ -91,7 +91,7 @@ export default function RequestAccessPage() {
                     </label>
                   </div>
                   <label>Email address
-                    <input type="email" name="email" required autoComplete="email" placeholder="name@gmail.com" />
+                    <input type="email" name="email" required autoComplete="email" placeholder="name@nhs.net" />
                   </label>
                   <div className="wh-auth-grid">
                     <label>Role requested

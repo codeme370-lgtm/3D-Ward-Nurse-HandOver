@@ -118,6 +118,8 @@ function CoverPage({
   onStaySignedIn,
   onNavigate,
   onAdminAction,
+  showAdminAction = false,
+  adminActionLabel = "Admin",
   onPrimaryAction,
   onSecondaryAction,
   onSignOut,
@@ -137,7 +139,7 @@ function CoverPage({
         <div className="wh-public-title">NIC Safety Briefing &amp; Handover</div>
         {authenticated && (
           <div className="wh-public-header-actions">
-            <button type="button" className="wh-public-admin-button" onClick={onAdminAction}><Shield size={15} /> Admin</button>
+            {showAdminAction && <button type="button" className="wh-public-admin-button" onClick={onAdminAction}><Shield size={15} /> {adminActionLabel}</button>}
             <button type="button" className="wh-icon-button" onClick={onSignOut} aria-label="Sign out"><LogOut size={17} /></button>
           </div>
         )}
@@ -699,6 +701,7 @@ export default function WardHandoverApp() {
   const inactivityAudioContext = useRef(null);
 
   const isAdmin = ["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role);
+  const showAdminAccessButton = ["Ward manager", "Admin", "All access", "Super admin"].includes(role) || isSuperAdminFormsMode;
   const adminHomeScreen = role === "IG auditor" ? "audit" : isAdmin ? "dashboard" : null;
   const activeScreens = role === "All access"
     ? allAccessScreens
@@ -1521,6 +1524,8 @@ export default function WardHandoverApp() {
         idleTimeoutMinutes={retentionSettings.autoLockMinutes}
         onStaySignedIn={() => setInactivitySecondsLeft(null)}
         onNavigate={setScreen}
+        showAdminAction={showAdminAccessButton}
+        adminActionLabel={isSuperAdminFormsMode ? "Super Admin" : "Admin"}
         onAdminAction={() => {
           if (isSuperAdminFormsMode) openSuperAdminDashboard();
           else if (adminHomeScreen) setScreen(adminHomeScreen);
@@ -1563,11 +1568,12 @@ export default function WardHandoverApp() {
           </div>
         )}
         <div className="wh-topbar-tools">
-          <button type="button" className="wh-button primary compact wh-admin-access-button" onClick={() => {
-            if (isSuperAdminFormsMode) openSuperAdminDashboard();
-            else if (adminHomeScreen) setScreen(adminHomeScreen);
-            else notify("Admin access is restricted. Contact a ward administrator.");
-          }}><Shield size={15} /> {isSuperAdminFormsMode ? "Super Admin" : "Admin"}</button>
+          {showAdminAccessButton && (
+            <button type="button" className="wh-button primary compact wh-admin-access-button" onClick={() => {
+              if (isSuperAdminFormsMode) openSuperAdminDashboard();
+              else if (adminHomeScreen) setScreen(adminHomeScreen);
+            }}><Shield size={15} /> {isSuperAdminFormsMode ? "Super Admin" : "Admin"}</button>
+          )}
           <span className="wh-secure-label"><ShieldCheck size={15} /> Secure workspace</span>
           <span className="wh-user-chip"><Users size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
           <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>

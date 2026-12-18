@@ -89,7 +89,7 @@ export default function SignInPage() {
           <div className="wh-auth-divider"><span>or sign in with email</span></div>
           <form className="wh-auth-fields" onSubmit={handleSubmit}>
             <label>Email address
-              <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@gmail.com" required />
+              <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@nhs.net" required />
             </label>
             <label>Password
               <span className="wh-password-field"><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)}>{showPassword ? "Hide" : "Show"}</button></span>
