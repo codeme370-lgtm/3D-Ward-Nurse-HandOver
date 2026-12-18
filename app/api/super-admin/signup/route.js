@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { hashPassword } from "@/lib/authHelpers";
-import { getConfiguredAdminEmail, verifySuperAdminSignupSecret } from "@/lib/superAdmin";
+import { getConfiguredAdminEmails, verifySuperAdminSignupSecret } from "@/lib/superAdmin";
 import { isValidWardEmail } from "@/lib/wardEmail";
 import prisma from "@/lib/prisma";
 
 export async function POST(request) {
   try {
-    const adminEmail = getConfiguredAdminEmail();
-    if (!adminEmail) {
-      return NextResponse.json({ error: "Super Admin signup is not configured. Set ADMIN_EMAIL to a valid email address; @nhs.net addresses are supported." }, { status: 503 });
+    const adminEmails = getConfiguredAdminEmails();
+    if (!adminEmails) {
+      return NextResponse.json({ error: "Super Admin signup is not configured. Set ADMIN_EMAIL to one or more valid email addresses; @nhs.net addresses are supported." }, { status: 503 });
     }
     if (!process.env.SUPER_ADMIN_SIGNUP_SECRET || process.env.SUPER_ADMIN_SIGNUP_SECRET.length < 32) {
       return NextResponse.json({ error: "Super Admin signup is not configured. Set SUPER_ADMIN_SIGNUP_SECRET to at least 32 characters." }, { status: 503 });
@@ -22,8 +22,8 @@ export async function POST(request) {
     const password = typeof body.password === "string" ? body.password : "";
     const signupSecret = typeof body.signupSecret === "string" ? body.signupSecret : "";
 
-    if (!name || name.length > 120 || !isValidWardEmail(email) || email !== adminEmail || !staffNumber || staffNumber.length > 40 || !["NIC", "Ward staff"].includes(staffRole)) {
-      return NextResponse.json({ error: "Enter a valid name, the configured administrator email, a staff ID and a clinical role." }, { status: 400 });
+    if (!name || name.length > 120 || !isValidWardEmail(email) || !adminEmails.includes(email) || !staffNumber || staffNumber.length > 40 || !["NIC", "Ward staff"].includes(staffRole)) {
+      return NextResponse.json({ error: "Enter a valid name, one of the configured administrator emails, a staff ID and a clinical role." }, { status: 400 });
     }
     if (!verifySuperAdminSignupSecret(signupSecret)) {
       return NextResponse.json({ error: "The Super Admin setup secret is invalid." }, { status: 401 });
