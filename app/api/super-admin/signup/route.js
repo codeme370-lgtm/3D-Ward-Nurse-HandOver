@@ -7,8 +7,11 @@ import prisma from "@/lib/prisma";
 export async function POST(request) {
   try {
     const adminEmail = getConfiguredAdminEmail();
-    if (!adminEmail || !process.env.SUPER_ADMIN_SIGNUP_SECRET || process.env.SUPER_ADMIN_SIGNUP_SECRET.length < 32) {
-      return NextResponse.json({ error: "Super Admin signup is not configured. Set ADMIN_EMAIL and a 32-character SUPER_ADMIN_SIGNUP_SECRET." }, { status: 503 });
+    if (!adminEmail) {
+      return NextResponse.json({ error: "Super Admin signup is not configured. Set ADMIN_EMAIL to a valid email address; @nhs.net addresses are supported." }, { status: 503 });
+    }
+    if (!process.env.SUPER_ADMIN_SIGNUP_SECRET || process.env.SUPER_ADMIN_SIGNUP_SECRET.length < 32) {
+      return NextResponse.json({ error: "Super Admin signup is not configured. Set SUPER_ADMIN_SIGNUP_SECRET to at least 32 characters." }, { status: 503 });
     }
 
     const body = await request.json();
