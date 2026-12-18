@@ -4055,6 +4055,41 @@
   padding: 26px 30px 48px;
 }
 
+.wh-super-admin-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wh-super-admin-profile {
+  margin-bottom: 20px;
+}
+
+.wh-super-admin-profile-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.wh-super-admin-profile-form .wh-field {
+  margin: 0;
+}
+
+.wh-super-admin-profile-form input,
+.wh-super-admin-profile-form select {
+  width: 100%;
+}
+
+.wh-super-admin-choice-page {
+  min-height: 100vh;
+}
+
+.wh-super-admin-choice .wh-auth-error {
+  margin-top: 16px;
+}
+
 .wh-super-admin-workspace {
   min-height: calc(100vh - 64px);
 }
@@ -4182,6 +4217,15 @@
 
   .wh-super-admin-content {
     padding: 18px 12px 32px;
+  }
+
+  .wh-super-admin-header-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .wh-super-admin-profile-form {
+    grid-template-columns: 1fr;
   }
 
   .wh-super-admin-requests {

@@ -640,7 +640,10 @@ export default function WardHandoverApp() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading: authLoading, signOut } = useAuth();
-  const role = user?.wardRole || "";
+  const [superAdminWorkspace, setSuperAdminWorkspace] = useState(null);
+  const isSuperAdminAccount = user?.wardRole === "Super admin";
+  const isSuperAdminFormsMode = isSuperAdminAccount && superAdminWorkspace === "forms";
+  const role = isSuperAdminFormsMode ? user.staffRole : user?.wardRole || "";
   const [screen, setScreenState] = useState(() => routeScreens[pathname] || "cover");
   const [form, setForm] = useState(initialForm);
   const [activeRecord, setActiveRecord] = useState(null);
@@ -724,6 +727,12 @@ export default function WardHandoverApp() {
     setScreenState(nextScreen);
     const route = screenRoutes[nextScreen];
     if (route && pathname !== route) router.push(route, { scroll: false });
+  }
+
+  function openSuperAdminDashboard() {
+    if (!isSuperAdminAccount) return;
+    window.sessionStorage.setItem("ward3d:super-admin-workspace", "admin");
+    router.push("/super-admin");
   }
 
   function notify(message) {
@@ -918,32 +927,19 @@ export default function WardHandoverApp() {
       return;
     }
     handoverLoadVersion.current += 1;
-    if (activeRecord?.status === "IN_PROGRESS") {
-      setScreen("briefing");
-      notify("Resuming your in-progress handover.");
-      return;
-    }
     try {
       const date = getLocalDate();
       const data = await wardApi("/api/ward/handovers", {
         method: "POST",
-        body: JSON.stringify({ date, shift: form.shift, payload: { ...initialForm, date, shift: form.shift, nic: user.name } }),
+        body: JSON.stringify({ date, shift: form.shift }),
       });
       setActiveRecord(data.record);
-      setForm({ ...initialForm, ...data.record.payload, date, shift: data.record.shift, nic: user.name });
+      setForm(data.resumed
+        ? { ...initialForm, ...data.record.payload, date, shift: data.record.shift, nic: user.name }
+        : { ...initialForm, date, shift: data.record.shift, nic: user.name });
       setScreen("briefing");
-      notify("New handover started. Changes save as you go.");
+      notify(data.resumed ? "Resuming your in-progress handover." : "New handover started. Changes save as you go.");
     } catch (error) {
-      if (error.message === "A handover already exists for this date and shift. Open the existing record instead.") {
-        try {
-          await loadCurrentHandover();
-          setScreen("briefing");
-          notify("Opening the existing handover.");
-        } catch (loadError) {
-          notify(loadError.message);
-        }
-        return;
-      }
       notify(error.message);
     }
   }
@@ -1163,7 +1159,19 @@ export default function WardHandoverApp() {
   );
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isSuperAdminAccount) {
+      setSuperAdminWorkspace(null);
+      return;
+    }
+    const savedWorkspace = window.sessionStorage.getItem("ward3d:super-admin-workspace");
+    const hasClinicalProfile = Boolean(user?.staffNumber && ["NIC", "Ward staff"].includes(user?.staffRole));
+    setSuperAdminWorkspace(savedWorkspace === "forms" && hasClinicalProfile ? "forms" : "admin");
+  }, [authLoading, isSuperAdminAccount, user?.id, user?.staffNumber, user?.staffRole]);
+
+  useEffect(() => {
     if (authLoading || !user) return;
+    if (isSuperAdminAccount && superAdminWorkspace === null) return;
     const routeScreen = routeScreens[pathname];
     if (routeScreen) {
       setScreenState(routeScreen);
@@ -1174,14 +1182,15 @@ export default function WardHandoverApp() {
       return;
     }
     setScreen(adminHomeScreen || "cover");
-  }, [authLoading, user?.id, pathname, role, router, adminHomeScreen]);
+  }, [authLoading, user?.id, pathname, role, router, adminHomeScreen, isSuperAdminAccount, superAdminWorkspace]);
 
   useEffect(() => {
     if (authLoading || !user) return;
+    if (isSuperAdminAccount && superAdminWorkspace === null) return;
     const routeScreen = routeScreens[pathname];
     if (!routeScreen || activeScreens.some(({ id }) => id === routeScreen)) return;
     setScreen(adminHomeScreen || "cover");
-  }, [authLoading, user?.id, pathname, role, activeScreens, adminHomeScreen]);
+  }, [authLoading, user?.id, pathname, role, activeScreens, adminHomeScreen, isSuperAdminAccount, superAdminWorkspace]);
 
   useEffect(() => {
     if (authLoading || !user || role === "IG auditor") return undefined;
@@ -1493,7 +1502,7 @@ export default function WardHandoverApp() {
     };
   }, [user?.id, authLoading, retentionSettings.autoLockMinutes, router, signOut]);
 
-  if (authLoading) {
+  if (authLoading || (isSuperAdminAccount && superAdminWorkspace === null)) {
     return <main className="wh-auth-loading"><HeartPulse size={28} /><p>Opening Ward 3D secure workspace…</p></main>;
   }
 
@@ -1513,7 +1522,8 @@ export default function WardHandoverApp() {
         onStaySignedIn={() => setInactivitySecondsLeft(null)}
         onNavigate={setScreen}
         onAdminAction={() => {
-          if (adminHomeScreen) setScreen(adminHomeScreen);
+          if (isSuperAdminFormsMode) openSuperAdminDashboard();
+          else if (adminHomeScreen) setScreen(adminHomeScreen);
           else notify("Admin access is restricted. Contact a ward administrator.");
         }}
         onSignOut={signOutUser}
@@ -1554,9 +1564,10 @@ export default function WardHandoverApp() {
         )}
         <div className="wh-topbar-tools">
           <button type="button" className="wh-button primary compact wh-admin-access-button" onClick={() => {
-            if (adminHomeScreen) setScreen(adminHomeScreen);
+            if (isSuperAdminFormsMode) openSuperAdminDashboard();
+            else if (adminHomeScreen) setScreen(adminHomeScreen);
             else notify("Admin access is restricted. Contact a ward administrator.");
-          }}><Shield size={15} /> Admin</button>
+          }}><Shield size={15} /> {isSuperAdminFormsMode ? "Super Admin" : "Admin"}</button>
           <span className="wh-secure-label"><ShieldCheck size={15} /> Secure workspace</span>
           <span className="wh-user-chip"><Users size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
           <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>

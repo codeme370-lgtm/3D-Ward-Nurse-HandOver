@@ -28,12 +28,14 @@ export function AuthProvider({ children }) {
 
   const signIn = async (payload) => {
     const { data } = await axios.post('/api/auth/login', payload)
+    if (typeof window !== 'undefined') window.sessionStorage.removeItem('ward3d:super-admin-workspace')
     if (data.user) setUser(data.user)
     return data
   }
 
   const signOut = async () => {
     await axios.post('/api/auth/logout')
+    if (typeof window !== 'undefined') window.sessionStorage.removeItem('ward3d:super-admin-workspace')
     setUser(null)
   }
 

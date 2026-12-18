@@ -39,7 +39,7 @@ function formatRequestedAt(value) {
 
 export default function SuperAdminPage() {
   const router = useRouter();
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { user, loading: authLoading, signOut, refreshUser } = useAuth();
   const [requests, setRequests] = useState([]);
   const [roles, setRoles] = useState({});
   const [loading, setLoading] = useState(true);
@@ -47,6 +47,18 @@ export default function SuperAdminPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [staffNumber, setStaffNumber] = useState("");
+  const [staffRole, setStaffRole] = useState("Ward staff");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
+  const hasClinicalProfile = Boolean(user?.staffNumber && ["NIC", "Ward staff"].includes(user?.staffRole));
+
+  useEffect(() => {
+    if (!user) return;
+    setStaffNumber(user.staffNumber || "");
+    setStaffRole(["NIC", "Ward staff"].includes(user.staffRole) ? user.staffRole : "Ward staff");
+  }, [user?.id, user?.staffNumber, user?.staffRole]);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -115,6 +127,37 @@ export default function SuperAdminPage() {
     }
   }
 
+  async function saveStaffProfile(event) {
+    event.preventDefault();
+    setProfileError("");
+    setProfileMessage("");
+    setSavingProfile(true);
+    try {
+      const response = await fetch("/api/super-admin/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ staffNumber, staffRole }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to update the staff profile.");
+      await refreshUser();
+      setProfileMessage("Staff ID and clinical role saved.");
+    } catch (saveError) {
+      setProfileError(saveError.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  function openClinicalForms() {
+    if (!hasClinicalProfile) {
+      setProfileError("Add your unique staff ID and clinical role before opening the handover forms.");
+      return;
+    }
+    window.sessionStorage.setItem("ward3d:super-admin-workspace", "forms");
+    router.push("/");
+  }
+
   if (authLoading || !user || user.wardRole !== "Super admin") {
     return <main className="wh-app wh-super-admin-page"><p className="wh-super-admin-loading">Checking Super Admin access…</p></main>;
   }
@@ -158,8 +201,23 @@ export default function SuperAdminPage() {
               <h1>Access requests</h1>
               <p>Approve requests to create active Ward 3D accounts, or decline them.</p>
             </div>
-            <div><button className="wh-button secondary compact" onClick={loadRequests} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button></div>
+            <div className="wh-super-admin-header-actions">
+              <button className="wh-button primary compact" onClick={openClinicalForms} disabled={!hasClinicalProfile}><FileText size={14} /> Open handover forms</button>
+              <button className="wh-button secondary compact" onClick={loadRequests} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button>
+            </div>
           </header>
+
+          <article className="wh-panel wh-admin-panel wh-super-admin-profile">
+            <div className="wh-admin-panel-heading"><strong>YOUR CLINICAL STAFF PROFILE</strong><span>{hasClinicalProfile ? "Ready for handovers" : "Required for handovers"}</span></div>
+            <p className="wh-page-description">Your Super Admin access is separate from your clinical role. This staff ID and role let you be assigned and complete handovers.</p>
+            <form className="wh-super-admin-profile-form" onSubmit={saveStaffProfile}>
+              <label className="wh-field"><span>Staff ID</span><input required maxLength={40} value={staffNumber} onChange={(event) => setStaffNumber(event.target.value)} /></label>
+              <label className="wh-field"><span>Clinical role</span><select value={staffRole} onChange={(event) => setStaffRole(event.target.value)}><option>Ward staff</option><option>NIC</option></select></label>
+              <button className="wh-button secondary compact" type="submit" disabled={savingProfile}>{savingProfile ? "Saving…" : "Save staff profile"}</button>
+            </form>
+            {profileError && <p className="wh-auth-error" role="alert">{profileError}</p>}
+            {profileMessage && <p className="wh-super-admin-success" role="status">{profileMessage}</p>}
+          </article>
 
           <article className="wh-panel wh-admin-panel wh-super-admin-requests">
             <div className="wh-admin-panel-heading"><strong>PENDING REQUESTS</strong><span>{requests.length} waiting</span></div>

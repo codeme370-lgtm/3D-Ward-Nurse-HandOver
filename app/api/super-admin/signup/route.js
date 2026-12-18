@@ -14,11 +14,13 @@ export async function POST(request) {
     const body = await request.json();
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const staffNumber = typeof body.staffNumber === "string" ? body.staffNumber.trim() : "";
+    const staffRole = typeof body.staffRole === "string" ? body.staffRole.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
     const signupSecret = typeof body.signupSecret === "string" ? body.signupSecret : "";
 
-    if (!name || name.length > 120 || !isValidWardEmail(email) || email !== adminEmail) {
-      return NextResponse.json({ error: "Use the configured administrator email address and a valid name." }, { status: 400 });
+    if (!name || name.length > 120 || !isValidWardEmail(email) || email !== adminEmail || !staffNumber || staffNumber.length > 40 || !["NIC", "Ward staff"].includes(staffRole)) {
+      return NextResponse.json({ error: "Enter a valid name, the configured administrator email, a staff ID and a clinical role." }, { status: 400 });
     }
     if (!verifySuperAdminSignupSecret(signupSecret)) {
       return NextResponse.json({ error: "The Super Admin setup secret is invalid." }, { status: 401 });
@@ -41,7 +43,7 @@ export async function POST(request) {
     const passwordHash = hashPassword(password);
     await prisma.$transaction(async (transaction) => {
       const createdUser = await transaction.user.create({
-        data: { name, email, password: passwordHash, role: "Super admin", accountStatus: "ACTIVE" },
+        data: { name, email, staffNumber, staffRole, password: passwordHash, role: "Super admin", accountStatus: "ACTIVE" },
         select: { id: true },
       });
       await transaction.wardAuditEvent.create({
@@ -59,7 +61,7 @@ export async function POST(request) {
     return NextResponse.json({ message: "Super Admin account created. Sign in using the regular sign-in page." }, { status: 201 });
   } catch (error) {
     if (error?.code === "P2002") {
-      return NextResponse.json({ error: "An account already exists for the configured administrator email." }, { status: 409 });
+      return NextResponse.json({ error: "An account already exists for the configured administrator email or staff ID." }, { status: 409 });
     }
     console.error("Unable to create the Super Admin account:", error);
     return NextResponse.json({ error: "Unable to complete Super Admin signup." }, { status: 500 });

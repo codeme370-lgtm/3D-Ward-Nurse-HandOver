@@ -28,6 +28,8 @@ export default function SuperAdminSignupPage() {
         body: JSON.stringify({
           name: formData.get("name"),
           email: formData.get("email"),
+          staffNumber: formData.get("staffNumber"),
+          staffRole: formData.get("staffRole"),
           password,
           confirmPassword,
           signupSecret: formData.get("signupSecret"),
@@ -65,10 +67,12 @@ export default function SuperAdminSignupPage() {
             <>
               <p className="wh-auth-kicker">ONE-TIME SETUP</p>
               <h2 className="wh-auth-heading">Super Admin signup</h2>
-              <p className="wh-auth-intro">This setup requires the configured administrator email and deployment secret. Signup does not create an access request.</p>
+              <p className="wh-auth-intro">Set up the administrator account and its clinical staff identity. The staff ID and role let you take part in handovers as well as administer the system.</p>
               <form className="wh-auth-fields" onSubmit={handleSubmit}>
                 <label>Full name<input name="name" required maxLength={120} autoComplete="name" /></label>
                 <label>Administrator email<input name="email" required type="email" autoComplete="username" /></label>
+                <label>Staff ID<input name="staffNumber" required maxLength={40} autoComplete="off" /></label>
+                <label>Clinical role<select name="staffRole" defaultValue="Ward staff"><option>Ward staff</option><option>NIC</option></select></label>
                 <label>Deployment setup secret<input name="signupSecret" required type="password" autoComplete="off" /></label>
                 <label>Create password<input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={12} /></label>
                 <label>Confirm password<input required type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} /></label>

@@ -17,11 +17,16 @@ export default function SignInPage() {
 
   useEffect(() => {
     if (!user) return;
-    router.replace(user.wardRole === "Super admin" ? "/super-admin" : "/");
+    if (user.wardRole !== "Super admin") router.replace("/");
   }, [router, user]);
 
-  if (user) {
+  if (user && user.wardRole !== "Super admin") {
     return null;
+  }
+
+  function chooseSuperAdminWorkspace(workspace) {
+    window.sessionStorage.setItem("ward3d:super-admin-workspace", workspace);
+    router.replace(workspace === "forms" ? "/" : "/super-admin");
   }
 
   async function handleSubmit(event) {
@@ -31,12 +36,33 @@ export default function SignInPage() {
     try {
       const response = await signIn({ email, password });
       if (response.error || !response.user) throw new Error(response.error || "Unable to sign in.");
-      router.replace(response.user.wardRole === "Super admin" ? "/super-admin" : "/");
+      if (response.user.wardRole !== "Super admin") router.replace("/");
     } catch (signInError) {
       setError(signInError.message || "Sign-in failed. Check your credentials and try again.");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (user?.wardRole === "Super admin") {
+    const hasClinicalProfile = Boolean(user.staffNumber && ["NIC", "Ward staff"].includes(user.staffRole));
+    return (
+      <main className="wh-app wh-super-admin-choice-page">
+        <div className="wh-modal-backdrop">
+          <section className="wh-record-modal wh-super-admin-choice" role="dialog" aria-modal="true" aria-labelledby="wh-super-admin-choice-title">
+            <div className="wh-panel-heading">
+              <div><p className="wh-eyebrow">WARD 3D · SUPER ADMIN</p><h2 id="wh-super-admin-choice-title">Choose your workspace</h2></div>
+            </div>
+            <p className="wh-page-description">You can administer the system or use your clinical staff account to complete and receive handovers.</p>
+            <div className="wh-record-modal-actions">
+              <button type="button" className="wh-button secondary" onClick={() => chooseSuperAdminWorkspace("admin")}>Super Admin dashboard</button>
+              <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")} disabled={!hasClinicalProfile}>Ward handover forms</button>
+            </div>
+            {!hasClinicalProfile && <p className="wh-auth-error" role="status">Add your unique staff ID and choose NIC or Ward staff in the Super Admin dashboard before opening the forms.</p>}
+          </section>
+        </div>
+      </main>
+    );
   }
 
   return (

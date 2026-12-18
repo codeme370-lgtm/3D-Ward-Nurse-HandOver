@@ -11,6 +11,7 @@ model User {
   name          String
   email         String    @unique
   staffNumber   String?   @unique
+  staffRole     String?
   password      String
   role          String    @default("Ward staff")
   accountStatus String    @default("ACTIVE")

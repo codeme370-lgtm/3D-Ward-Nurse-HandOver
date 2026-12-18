@@ -42,7 +42,11 @@ export async function POST(request) {
     const cookie = await createWardSessionCookie(updatedUser)
     const response = NextResponse.json({
       message: 'Login successful',
-      user: { ...safeUser, wardRole: normalizeWardRole(updatedUser.role) },
+      user: {
+        ...safeUser,
+        wardRole: normalizeWardRole(updatedUser.role),
+        staffRole: normalizeWardRole(updatedUser.staffRole),
+      },
     })
     response.headers.set('Set-Cookie', cookie)
     return response

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { getWardOperationalRole, getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
 const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
@@ -132,9 +132,10 @@ export async function POST(request, { params }) {
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = user.wardRole === "All access";
     const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
-      ? await prisma.user.findUnique({ where: { id: record.nurseInChargeId }, select: { role: true } })
+      ? await prisma.user.findUnique({ where: { id: record.nurseInChargeId }, select: { role: true, staffRole: true } })
       : null;
-    const canSignOffWardStaffHandover = user.wardRole === "NIC" && normalizeWardRole(starter?.role) === "Ward staff";
+    const starterRole = normalizeWardRole(starter?.staffRole) || normalizeWardRole(starter?.role);
+    const canSignOffWardStaffHandover = getWardOperationalRole(user) === "NIC" && starterRole === "Ward staff";
     if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !canSignOffWardStaffHandover) {
       return NextResponse.json({ error: "Only the handover starter, an authorised NIC for a Ward staff handover, or All access can sign it off." }, { status: 403 });
     }
@@ -144,9 +145,9 @@ export async function POST(request, { params }) {
 
     const incoming = await prisma.user.findUnique({
       where: { id: incomingUserId },
-      select: { id: true, name: true, email: true, staffNumber: true, role: true, accountStatus: true },
+      select: { id: true, name: true, email: true, staffNumber: true, staffRole: true, role: true, accountStatus: true },
     });
-    const incomingRole = normalizeWardRole(incoming?.role);
+    const incomingRole = normalizeWardRole(incoming?.staffRole) || normalizeWardRole(incoming?.role);
     if (!incoming || incoming.accountStatus !== "ACTIVE" || !["NIC", "Ward staff"].includes(incomingRole)) {
       return NextResponse.json({ error: "The selected incoming nurse is no longer active. Choose another account." }, { status: 400 });
     }
@@ -166,7 +167,7 @@ export async function POST(request, { params }) {
         ...markBlankValuesAsNA(payload),
         checks: normalizedChecks,
         outgoingSigner: user.name,
-        outgoingSignerRole: user.wardRole,
+        outgoingSignerRole: getWardOperationalRole(user),
         incomingSigner: incoming.name,
         incomingSignerRole: incomingRole,
         signedOffAt: signedOffAt.toISOString(),

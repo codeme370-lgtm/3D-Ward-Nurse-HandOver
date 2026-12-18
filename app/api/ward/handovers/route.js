@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getWardUser, hasWardRole, jsonObject, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
+import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
@@ -73,7 +73,7 @@ export async function GET(request) {
         };
     const limit = Math.min(Math.max(Number(search.get("limit")) || 100, 1), 250);
     const page = Math.max(Number.parseInt(search.get("page") || "1", 10) || 1, 1);
-    if (user.wardRole === "Ward staff" && !id && !date) {
+    if (getWardOperationalRole(user) === "Ward staff" && !id && !date) {
       return NextResponse.json({ error: "Ward staff can view the current handover only." }, { status: 400 });
     }
     const [total, records] = await Promise.all([
@@ -100,10 +100,10 @@ export async function GET(request) {
 
     const userIds = [...new Set(records.flatMap((record) => [record.nurseInChargeId, record.outgoingNicId, record.incomingNicId].filter(Boolean)))];
     const wardUsers = userIds.length
-      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, role: true } })
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, role: true, staffRole: true } })
       : [];
     const names = new Map(wardUsers.map((wardUser) => [wardUser.id, wardUser.name]));
-    const roles = new Map(wardUsers.map((wardUser) => [wardUser.id, normalizeWardRole(wardUser.role)]));
+    const roles = new Map(wardUsers.map((wardUser) => [wardUser.id, normalizeWardRole(wardUser.staffRole) || normalizeWardRole(wardUser.role)]));
     const recordsWithNames = records.map((record) => ({
       ...record,
       nurseInChargeName: names.get(record.nurseInChargeId) || "Unknown",
@@ -147,10 +147,7 @@ export async function POST(request) {
     }
 
     const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM);
-    const initialPayload = { ...jsonObject(body.payload), date: body.date, shift, nic: user.name };
-    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "incomingSignerRole", "signedOffAt", "formConfigSnapshot"]) {
-      delete initialPayload[key];
-    }
+    const initialPayload = { date: body.date, shift, nic: user.name };
 
     const result = await prisma.$transaction(async (transaction) => {
       const latest = await transaction.wardHandover.findFirst({
@@ -216,17 +213,21 @@ export async function POST(request) {
     if (result.record.nurseInChargeId !== user.id) {
       const owner = await prisma.user.findUnique({
         where: { id: result.record.nurseInChargeId },
-        select: { role: true },
+        select: { role: true, staffRole: true },
       });
-      nurseInChargeRole = normalizeWardRole(owner?.role);
+      nurseInChargeRole = normalizeWardRole(owner?.staffRole) || normalizeWardRole(owner?.role);
+    } else {
+      nurseInChargeRole = getWardOperationalRole(user);
     }
     return NextResponse.json(
-      { record: { ...result.record, nurseInChargeRole } },
+      { record: { ...result.record, nurseInChargeRole }, resumed: result.resumed },
       { status: result.resumed ? 200 : 201 },
     );
   } catch (error) {
     if (error?.code === "P2002") {
-      return NextResponse.json({ error: "A handover already exists for this date and shift. Open the existing record instead." }, { status: 409 });
+      return NextResponse.json({
+        error: "A new handover could not be created because the database still enforces the previous one-handover-per-date-and-shift limit. Ask an administrator to review and apply the required handover database migration.",
+      }, { status: 409 });
     }
     if (error?.code === "P2034") {
       return NextResponse.json({ error: "Another handover was started at the same time. Reload and try again." }, { status: 409 });
