@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getWardUser, hasWardRole, jsonObject, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
+import { getWardUser, hasWardRole, jsonObject, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
@@ -100,12 +100,14 @@ export async function GET(request) {
 
     const userIds = [...new Set(records.flatMap((record) => [record.nurseInChargeId, record.outgoingNicId, record.incomingNicId].filter(Boolean)))];
     const wardUsers = userIds.length
-      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, role: true } })
       : [];
     const names = new Map(wardUsers.map((wardUser) => [wardUser.id, wardUser.name]));
+    const roles = new Map(wardUsers.map((wardUser) => [wardUser.id, normalizeWardRole(wardUser.role)]));
     const recordsWithNames = records.map((record) => ({
       ...record,
       nurseInChargeName: names.get(record.nurseInChargeId) || "Unknown",
+      nurseInChargeRole: roles.get(record.nurseInChargeId) || null,
       outgoingNicName: record.outgoingNicId ? names.get(record.outgoingNicId) || "Unknown" : null,
       incomingNicName: record.incomingNicId ? names.get(record.incomingNicId) || "Unknown" : null,
     }));
@@ -133,8 +135,8 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC"])) {
-      return NextResponse.json({ error: "Only an active NIC or All access account can start a handover." }, { status: user ? 403 : 401 });
+    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
+      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can start a handover." }, { status: user ? 403 : 401 });
     }
 
     const body = await request.json();

@@ -120,7 +120,11 @@ export async function POST(request, { params }) {
     const record = await prisma.wardHandover.findUnique({ where: { id } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = user.wardRole === "All access";
-    if (record.nurseInChargeId !== user.id && !canEditAnyHandover) {
+    const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
+      ? await prisma.user.findUnique({ where: { id: record.nurseInChargeId }, select: { role: true } })
+      : null;
+    const canSignOffWardStaffHandover = user.wardRole === "NIC" && normalizeWardRole(starter?.role) === "Ward staff";
+    if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !canSignOffWardStaffHandover) {
       return NextResponse.json({ error: "Only the NIC who started this handover can sign it off." }, { status: 403 });
     }
     if (record.status !== "IN_PROGRESS") {
@@ -137,7 +141,7 @@ export async function POST(request, { params }) {
 
     const updated = await prisma.$transaction(async (transaction) => {
       const current = await transaction.wardHandover.findUnique({ where: { id } });
-      if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
+      if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
       const payload = jsonObject(current.payload);
       const checks = jsonObject(payload.checks);
       const missingChecks = requiredChecks.filter((check) => checks[check] !== true);
@@ -155,7 +159,7 @@ export async function POST(request, { params }) {
       const saved = await transaction.wardHandover.updateMany({
         where: {
           id,
-          ...(!canEditAnyHandover ? { nurseInChargeId: user.id } : {}),
+          ...(!canEditAnyHandover && !canSignOffWardStaffHandover ? { nurseInChargeId: user.id } : {}),
           status: "IN_PROGRESS",
           updatedAt: current.updatedAt,
         },

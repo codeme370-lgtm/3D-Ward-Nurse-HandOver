@@ -77,10 +77,45 @@ function CoverDateTime({ timeOnly = false }) {
   return <span>Ward 3D · Start of shift briefing · <time dateTime={now.toISOString()}>{time}</time> · {date}</span>;
 }
 
+function InactivityWarning({ secondsRemaining, idleTimeoutMinutes, onStaySignedIn }) {
+  if (secondsRemaining === null) return null;
+
+  const severity = secondsRemaining < 10 ? "urgent" : secondsRemaining < 30 ? "warning" : "safe";
+  const ringProgress = `${(secondsRemaining / 60) * 360}deg`;
+
+  return (
+    <div className="wh-modal-backdrop wh-inactivity-backdrop">
+      <section className="wh-record-modal wh-inactivity-warning" role="alertdialog" aria-modal="true" aria-labelledby="wh-inactivity-title" aria-describedby="wh-inactivity-description">
+        <p className="wh-eyebrow">WARD 3D · SESSION SECURITY</p>
+        <h2 id="wh-inactivity-title">Are you still there?</h2>
+        <p id="wh-inactivity-description" className="wh-page-description">
+          You have been inactive for {idleTimeoutMinutes} minutes. You will be signed out when the countdown ends.
+        </p>
+        <div
+          className={`wh-inactivity-countdown ${severity}`}
+          role="timer"
+          aria-label={`${secondsRemaining} seconds remaining`}
+          style={{ "--wh-inactivity-progress": ringProgress }}
+        >
+          <span aria-hidden="true">{secondsRemaining}</span>
+          <small aria-hidden="true">seconds</small>
+        </div>
+        {secondsRemaining < 10 && <p className="wh-inactivity-final-alert" role="status">Sign-out is imminent. Please respond now.</p>}
+        <div className="wh-record-modal-actions">
+          <button type="button" className="wh-button primary" autoFocus onClick={onStaySignedIn}>Stay signed in</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function CoverPage({
   authenticated = false,
   activeScreen = "cover",
   availableScreens = [],
+  inactivitySecondsRemaining = null,
+  idleTimeoutMinutes = 5,
+  onStaySignedIn,
   onNavigate,
   onAdminAction,
   onPrimaryAction,
@@ -90,6 +125,8 @@ function CoverPage({
   onDismissToast,
   primaryLabel = "Start new handover",
 }) {
+  const [startBriefingConfirmationOpen, setStartBriefingConfirmationOpen] = useState(false);
+
   return (
     <main className="wh-app wh-public-cover-page">
       <header className="wh-public-topbar">
@@ -160,12 +197,31 @@ function CoverPage({
         <footer className="wh-public-cover-footer">
           <span>Ward 3D · NIC Safety Briefing &amp; Handover · Contains patient information</span>
           {authenticated ? (
-            <button type="button" onClick={onPrimaryAction} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
+            <button type="button" onClick={() => setStartBriefingConfirmationOpen(true)} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
           ) : (
             <Link href="/sign-in">Start briefing <ArrowRight size={15} /></Link>
           )}
         </footer>
       </section>
+      {startBriefingConfirmationOpen && (
+        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setStartBriefingConfirmationOpen(false); }}>
+          <section className="wh-record-modal wh-start-briefing-dialog" role="dialog" aria-modal="true" aria-labelledby="wh-start-briefing-title">
+            <div className="wh-panel-heading">
+              <div><p className="wh-eyebrow">WARD 3D · SAFETY BRIEFING</p><h2 id="wh-start-briefing-title">Initiate the briefing?</h2></div>
+            </div>
+            <p className="wh-page-description">Do you want to initiate the briefing? The form will open so you can enter the shift details.</p>
+            <div className="wh-record-modal-actions">
+              <button type="button" className="wh-button secondary" onClick={() => setStartBriefingConfirmationOpen(false)}>Cancel</button>
+              <button type="button" className="wh-button primary" onClick={() => { setStartBriefingConfirmationOpen(false); onPrimaryAction(); }}>Yes, initiate briefing</button>
+            </div>
+          </section>
+        </div>
+      )}
+      <InactivityWarning
+        secondsRemaining={inactivitySecondsRemaining}
+        idleTimeoutMinutes={idleTimeoutMinutes}
+        onStaySignedIn={onStaySignedIn}
+      />
       {toast && <div className="wh-toast" role="status"><ShieldCheck size={18} />{toast}<button type="button" onClick={onDismissToast} aria-label="Dismiss"><X size={15} /></button></div>}
     </main>
   );
@@ -282,7 +338,7 @@ const initialFormConfig = {
 
 const initialRetentionSettings = {
   retentionYears: 8,
-  autoLockMinutes: 2,
+  autoLockMinutes: 5,
 };
 
 async function wardApi(path, options = {}) {
@@ -626,11 +682,13 @@ export default function WardHandoverApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadingScreen, setLoadingScreen] = useState(false);
+  const [inactivitySecondsLeft, setInactivitySecondsLeft] = useState(null);
   const [signoffDialogOpen, setSignoffDialogOpen] = useState(false);
   const [savingUser, setSavingUser] = useState(false);
   const autoSaveTimer = useRef(null);
   const autoSaveQueue = useRef(Promise.resolve());
   const handoverLoadVersion = useRef(0);
+  const inactivityAudioContext = useRef(null);
 
   const isAdmin = ["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role);
   const adminHomeScreen = role === "IG auditor" ? "audit" : isAdmin ? "dashboard" : null;
@@ -850,8 +908,8 @@ export default function WardHandoverApp() {
   }
 
   async function startHandover() {
-    if (role !== "NIC" && role !== "All access") {
-      notify("Only an authorised Nurse in Charge can start a handover.");
+    if (!["NIC", "Ward staff", "All access"].includes(role)) {
+      notify("Only an authorised NIC, Ward staff, or All access account can start a handover.");
       return;
     }
     handoverLoadVersion.current += 1;
@@ -871,6 +929,16 @@ export default function WardHandoverApp() {
       setScreen("briefing");
       notify("New handover started. Changes save as you go.");
     } catch (error) {
+      if (error.message === "A handover already exists for this date and shift. Open the existing record instead.") {
+        try {
+          await loadCurrentHandover();
+          setScreen("briefing");
+          notify("Opening the existing handover.");
+        } catch (loadError) {
+          notify(loadError.message);
+        }
+        return;
+      }
       notify(error.message);
     }
   }
@@ -1064,7 +1132,7 @@ export default function WardHandoverApp() {
   }
 
   const canEditForm = ["NIC", "Ward staff", "All access"].includes(role) && Boolean(activeRecord) && !isLocked;
-  const canSignOffHandover = canEditForm && (role === "All access" || (role === "NIC" && activeRecord.nurseInChargeId === user?.id));
+  const canSignOffHandover = canEditForm && (role === "All access" || (role === "NIC" && (activeRecord.nurseInChargeId === user?.id || activeRecord.nurseInChargeRole === "Ward staff")));
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -1243,22 +1311,127 @@ export default function WardHandoverApp() {
 
   useEffect(() => {
     if (!user || authLoading || !Number.isInteger(retentionSettings.autoLockMinutes)) return undefined;
-    let timer;
-    const timeout = retentionSettings.autoLockMinutes * 60 * 1000;
+    let idleTimer;
+    let countdownInterval;
+    let lastSessionRefreshAt = Date.now();
+    let idleDeadline;
+    let sessionEnding = false;
+
+    const showSessionError = (error) => {
+      console.error("Unable to end the inactive Ward 3D session:", error);
+      setToast(error.message || "Unable to lock your session.");
+    };
+
+    const endSession = () => {
+      if (sessionEnding) return;
+      sessionEnding = true;
+      window.clearTimeout(idleTimer);
+      window.clearInterval(countdownInterval);
+      setInactivitySecondsLeft(null);
+      signOut().then(() => router.replace("/sign-in")).catch((error) => {
+        sessionEnding = false;
+        showSessionError(error);
+        resetTimer();
+      });
+    };
+
+    const playBeep = () => {
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return;
+      if (!inactivityAudioContext.current) inactivityAudioContext.current = new AudioContextConstructor();
+      const context = inactivityAudioContext.current;
+      const playTone = () => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const now = context.currentTime;
+        oscillator.frequency.setValueAtTime(880, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.14);
+      };
+      if (context.state !== "running") {
+        context.resume().then(playTone).catch((error) => console.error("Unable to play the inactivity warning sound:", error));
+      } else {
+        playTone();
+      }
+    };
+
+    const refreshServerSession = () => {
+      const now = Date.now();
+      if (now - lastSessionRefreshAt < 60_000) return;
+      lastSessionRefreshAt = now;
+      fetch("/api/auth/me", { cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error(`Session refresh failed (${response.status}).`);
+          return response.json();
+        })
+        .then((data) => {
+          if (!data.user) endSession();
+        })
+        .catch((error) => {
+          console.error("Unable to refresh the active Ward 3D session:", error);
+          setToast(error.message || "Unable to refresh your session. Check your connection.");
+        });
+    };
+
+    const startCountdown = () => {
+      const deadline = idleDeadline + 60_000;
+      const firstRemaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (firstRemaining === 0) {
+        endSession();
+        return;
+      }
+      setInactivitySecondsLeft(firstRemaining);
+      countdownInterval = window.setInterval(() => {
+        const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        setInactivitySecondsLeft(remaining);
+        if (remaining > 0 && remaining < 10) playBeep();
+        if (remaining === 0) endSession();
+      }, 1000);
+    };
+
     const resetTimer = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        signOut().then(() => router.replace("/sign-in")).catch((error) => notify(error.message || "Unable to lock your session."));
-      }, timeout);
+      if (sessionEnding) return;
+      window.clearTimeout(idleTimer);
+      window.clearInterval(countdownInterval);
+      setInactivitySecondsLeft(null);
+      const idleTimeout = retentionSettings.autoLockMinutes * 60 * 1000;
+      idleDeadline = Date.now() + idleTimeout;
+      idleTimer = window.setTimeout(startCountdown, idleTimeout);
     };
-    const events = ["pointerdown", "keydown", "touchstart"];
-    events.forEach((event) => window.addEventListener(event, resetTimer, { passive: true }));
+
+    const onActivity = (event) => {
+      if (sessionEnding) return;
+      if (["pointerdown", "keydown", "touchstart"].includes(event.type)) {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextConstructor && !inactivityAudioContext.current) {
+          inactivityAudioContext.current = new AudioContextConstructor();
+        }
+        if (inactivityAudioContext.current && inactivityAudioContext.current.state !== "running") {
+          inactivityAudioContext.current.resume().catch((error) => console.error("Unable to enable the inactivity warning sound:", error));
+        }
+      }
+      refreshServerSession();
+      resetTimer();
+    };
+
+    const events = ["pointerdown", "pointermove", "keydown", "touchstart", "scroll", "click"];
+    events.forEach((event) => window.addEventListener(event, onActivity, { passive: true }));
     resetTimer();
+
     return () => {
-      window.clearTimeout(timer);
-      events.forEach((event) => window.removeEventListener(event, resetTimer));
+      window.clearTimeout(idleTimer);
+      window.clearInterval(countdownInterval);
+      events.forEach((event) => window.removeEventListener(event, onActivity));
+      if (inactivityAudioContext.current) {
+        inactivityAudioContext.current.close().catch((error) => console.error("Unable to close the inactivity warning audio:", error));
+        inactivityAudioContext.current = null;
+      }
     };
-  }, [user?.id, authLoading, retentionSettings.autoLockMinutes]);
+  }, [user?.id, authLoading, retentionSettings.autoLockMinutes, router, signOut]);
 
   if (authLoading) {
     return <main className="wh-auth-loading"><HeartPulse size={28} /><p>Opening Ward 3D secure workspace…</p></main>;
@@ -1269,12 +1442,15 @@ export default function WardHandoverApp() {
   }
 
   if (screen === "cover" && (!isAdmin || ["Ward manager", "All access"].includes(role))) {
-    const canStartHandover = role === "NIC" || role === "All access";
+    const canStartHandover = ["NIC", "Ward staff", "All access"].includes(role);
     return (
       <CoverPage
         authenticated
         activeScreen={screen}
         availableScreens={activeScreens.map(({ id }) => id)}
+        inactivitySecondsRemaining={inactivitySecondsLeft}
+        idleTimeoutMinutes={retentionSettings.autoLockMinutes}
+        onStaySignedIn={() => setInactivitySecondsLeft(null)}
         onNavigate={setScreen}
         onAdminAction={() => {
           if (adminHomeScreen) setScreen(adminHomeScreen);
@@ -1908,7 +2084,7 @@ export default function WardHandoverApp() {
                   <div className="wh-admin-panel-heading"><strong>DATA PROTECTION &amp; SECURITY SETTINGS</strong><span>Changes are logged</span></div>
                   <div className="wh-security-settings-body">
                     <div className="wh-security-setting-row"><span><strong>Retention period</strong><small>Handover records are reviewed after the selected period, following Trust policy.</small></span><select aria-label="Retention period" disabled={!["Admin", "All access", "Super admin"].includes(role)} value={retentionSettings.retentionYears} onChange={(event) => setRetentionSettings((current) => ({ ...current, retentionYears: Number(event.target.value) }))}>{[1, 2, 3, 5, 6, 7, 8, 10, 12, 15, 20, 30].map((years) => <option value={years} key={years}>{years} years</option>)}</select></div>
-                    <div className="wh-security-setting-row"><span><strong>Auto-lock after inactivity</strong><small>The screen locks and the user must sign in again.</small></span><select aria-label="Automatic session lock" disabled={!["Admin", "All access", "Super admin"].includes(role)} value={retentionSettings.autoLockMinutes} onChange={(event) => setRetentionSettings((current) => ({ ...current, autoLockMinutes: Number(event.target.value) }))}>{[2, 5, 10, 15, 30, 60].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}</select></div>
+                    <div className="wh-security-setting-row"><span><strong>Auto-lock after inactivity</strong><small>A 60-second warning appears after this idle period, before sign-out.</small></span><select aria-label="Automatic session lock" disabled={!["Admin", "All access", "Super admin"].includes(role)} value={retentionSettings.autoLockMinutes} onChange={(event) => setRetentionSettings((current) => ({ ...current, autoLockMinutes: Number(event.target.value) }))}>{[2, 5, 10, 15, 30, 60].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}</select></div>
                     <div className="wh-security-setting-row policy"><span><strong>Block screenshots / downloads</strong><small>Browser screenshots cannot be blocked here. Signed PDF downloads remain available to authorised users.</small></span><span className="wh-policy-status">Not enforced</span></div>
                     <div className="wh-security-setting-row policy"><span><strong>Exports hide patient identifiers</strong><small>Reports and exports contain aggregate counts only.</small></span><span className="wh-policy-status enabled">Enforced</span></div>
                     <div className="wh-security-setting-row policy"><span><strong>Require incoming NIC sign-off</strong><small>Two-person verification is required by the handover API.</small></span><span className="wh-policy-status enabled">Required</span></div>
@@ -2000,6 +2176,11 @@ export default function WardHandoverApp() {
           </section>
         </div>
       )}
+      <InactivityWarning
+        secondsRemaining={inactivitySecondsLeft}
+        idleTimeoutMinutes={retentionSettings.autoLockMinutes}
+        onStaySignedIn={() => setInactivitySecondsLeft(null)}
+      />
       {toast && <div className="wh-toast" role="status"><CheckCircle2 size={18} />{toast}<button onClick={() => setToast("")} aria-label="Dismiss"><X size={15} /></button></div>}
     </main>
   );
