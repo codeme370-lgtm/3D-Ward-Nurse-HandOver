@@ -323,8 +323,6 @@ const initialForm = {
   checks: {},
   outgoingSigner: "",
   incomingSigner: "",
-  incomingEmail: "",
-  incomingPassword: "",
   incomingNotes: "",
 };
 
@@ -546,6 +544,7 @@ function StatusBadge({ children }) {
 }
 
 function Field({ label, value, onChange, disabled, type = "text", placeholder, min, max, icon }) {
+  const inputType = disabled && type === "number" && value === "NA" ? "text" : type;
   return (
     <label className="wh-field">
       <span className="wh-clinical-field-label">
@@ -553,7 +552,7 @@ function Field({ label, value, onChange, disabled, type = "text", placeholder, m
         {label}
       </span>
       <input
-        type={type}
+        type={inputType}
         value={value}
         onChange={onChange}
         disabled={disabled}
@@ -607,6 +606,7 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
                     </label>
                   );
                 })}
+                {disabled && values[field.key] === "NA" && <strong className="wh-form-na-value">NA</strong>}
               </span>
             ) : field.options ? (
               <select aria-label={field.label} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled}>
@@ -684,6 +684,11 @@ export default function WardHandoverApp() {
   const [loadingScreen, setLoadingScreen] = useState(false);
   const [inactivitySecondsLeft, setInactivitySecondsLeft] = useState(null);
   const [signoffDialogOpen, setSignoffDialogOpen] = useState(false);
+  const [incomingRecipientSearch, setIncomingRecipientSearch] = useState("");
+  const [incomingRecipientId, setIncomingRecipientId] = useState("");
+  const [incomingRecipientOptions, setIncomingRecipientOptions] = useState([]);
+  const [incomingRecipientLoading, setIncomingRecipientLoading] = useState(false);
+  const [incomingRecipientError, setIncomingRecipientError] = useState("");
   const [savingUser, setSavingUser] = useState(false);
   const autoSaveTimer = useRef(null);
   const autoSaveQueue = useRef(Promise.resolve());
@@ -943,28 +948,47 @@ export default function WardHandoverApp() {
     }
   }
 
+  function openSignoffDialog() {
+    setIncomingRecipientSearch("");
+    setIncomingRecipientId("");
+    setIncomingRecipientOptions([]);
+    setIncomingRecipientError("");
+    setSignoffDialogOpen(true);
+  }
+
+  function closeSignoffDialog() {
+    if (saving) return;
+    setSignoffDialogOpen(false);
+    setIncomingRecipientSearch("");
+    setIncomingRecipientId("");
+    setIncomingRecipientOptions([]);
+    setIncomingRecipientError("");
+  }
+
   async function finishHandover() {
     if (!activeRecord?.id) {
       notify("Start or open a handover before signing off.");
       return;
     }
-    const allChecksDone = signoffChecks.every(({ id }) => form.checks[id] === true);
-    if (!allChecksDone || !form.incomingEmail || !form.incomingPassword) {
-      notify("Complete all six safety checks and enter the incoming NIC's own sign-in details.");
+    if (!incomingRecipientId) {
+      notify("Select the incoming nurse by full name and staff ID.");
       return;
     }
     try {
       setSaving(true);
       window.clearTimeout(autoSaveTimer.current);
-      const { incomingEmail, incomingPassword, ...savedPayload } = form;
+      const savedPayload = { ...form };
       await autoSaveQueue.current.catch(() => {});
       await queueHandoverSave(activeRecord.id, savedPayload);
       const data = await wardApi(`/api/ward/handovers/${activeRecord.id}`, {
         method: "POST",
-        body: JSON.stringify({ incomingEmail, incomingPassword }),
+        body: JSON.stringify({ incomingUserId: incomingRecipientId }),
       });
       setSignoffDialogOpen(false);
-      setForm((current) => ({ ...current, incomingEmail: "", incomingPassword: "", incomingSigner: data.record.incomingNicName || current.incomingSigner }));
+      setIncomingRecipientSearch("");
+      setIncomingRecipientId("");
+      setIncomingRecipientOptions([]);
+      setForm((current) => ({ ...current, ...(data.record.payload || {}), incomingSigner: data.record.incomingNicName || current.incomingSigner }));
       setActiveRecord((current) => ({ ...current, ...data.record }));
       notify(data.message);
     } catch (error) {
@@ -1314,6 +1338,38 @@ export default function WardHandoverApp() {
   }, [form, activeRecord?.id, canEditForm, screen]);
 
   useEffect(() => {
+    const search = incomingRecipientSearch.trim();
+    if (!signoffDialogOpen || !search || incomingRecipientId) {
+      setIncomingRecipientOptions([]);
+      setIncomingRecipientLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timeoutId = window.setTimeout(async () => {
+      setIncomingRecipientLoading(true);
+      setIncomingRecipientError("");
+      try {
+        const params = new URLSearchParams({ search });
+        const data = await wardApi(`/api/ward/handovers/recipients?${params.toString()}`);
+        if (!cancelled) setIncomingRecipientOptions(data.recipients || []);
+      } catch (error) {
+        if (!cancelled) {
+          setIncomingRecipientOptions([]);
+          setIncomingRecipientError(error.message);
+        }
+      } finally {
+        if (!cancelled) setIncomingRecipientLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [signoffDialogOpen, incomingRecipientSearch, incomingRecipientId]);
+
+  useEffect(() => {
     if (!user || authLoading || !Number.isInteger(retentionSettings.autoLockMinutes)) return undefined;
     let idleTimer;
     let countdownInterval;
@@ -1493,7 +1549,7 @@ export default function WardHandoverApp() {
           <div className="wh-form-meta">
             <label>Date<input type="date" value={form.date} readOnly aria-readonly="true" /></label>
             <label>Shift<input value={form.shift} readOnly aria-readonly="true" /></label>
-            <label>Nurse in Charge<input value={form.nic} readOnly aria-readonly="true" /></label>
+            <label>Nurse in Charge<input value={user.name} readOnly aria-readonly="true" /></label>
           </div>
         )}
         <div className="wh-topbar-tools">
@@ -1737,9 +1793,10 @@ export default function WardHandoverApp() {
                       <div className="wh-panel-heading"><h2>Checks Before Sign-off</h2></div>
                       <div className="wh-check-list">
                         {signoffChecks.map(({ id, label }) => (
-                          <label className={`wh-check-row ${form.checks[id] ? "done" : ""}`} key={id}>
-                            <input type="checkbox" checked={Boolean(form.checks[id])} disabled={!canEditForm} onChange={(event) => updateForm("checks", { ...form.checks, [id]: event.target.checked })} />
+                          <label className={`wh-check-row ${form.checks[id] === true ? "done" : ""}`} key={id}>
+                            <input type="checkbox" checked={form.checks[id] === true} disabled={!canEditForm} onChange={(event) => updateForm("checks", { ...form.checks, [id]: event.target.checked })} />
                             <span className="wh-checkbox"><Check size={13} /></span><span>{label}</span>
+                            {form.checks[id] === "NA" && <strong className="wh-check-row-na">NA</strong>}
                           </label>
                         ))}
                       </div>
@@ -1753,13 +1810,7 @@ export default function WardHandoverApp() {
                 <div className="wh-signoff-actions">
                   <button className="wh-button secondary" onClick={() => setScreen("specialist")}><ArrowLeft size={16} /> Surgical &amp; Specialist</button>
                   <div>
-                    <button className="wh-button primary" disabled={!canSignOffHandover || saving} onClick={() => {
-                      if (!signoffChecks.every(({ id }) => form.checks[id] === true)) {
-                        notify("Complete all six safety checks before signing off.");
-                        return;
-                      }
-                      setSignoffDialogOpen(true);
-                    }}>{isLocked ? "Handover signed off" : saving ? "Signing off…" : "Sign off & complete handover"}</button>
+                    <button className="wh-button primary" disabled={!canSignOffHandover || saving} onClick={openSignoffDialog}>{isLocked ? "Handover signed off" : saving ? "Signing off…" : "Sign off & complete handover"}</button>
                     <button className="wh-button secondary" disabled={!isLocked} onClick={() => downloadHandoverPdf(activeRecord)}><Printer size={16} /> Print / Save PDF</button>
                   </div>
                 </div>
@@ -2126,7 +2177,7 @@ export default function WardHandoverApp() {
       </div>
 
       {signoffDialogOpen && (
-        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setSignoffDialogOpen(false); }}>
+        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignoffDialog(); }}>
           <form
             className="wh-record-modal wh-signoff-dialog"
             role="dialog"
@@ -2135,17 +2186,60 @@ export default function WardHandoverApp() {
             onSubmit={(event) => { event.preventDefault(); finishHandover(); }}
           >
             <div className="wh-panel-heading between">
-              <div><p className="wh-eyebrow">WARD 3D · SECOND-NIC CONFIRMATION</p><h2 id="wh-signoff-dialog-title">Confirm handover sign-off</h2></div>
-              <button type="button" className="wh-icon-button" aria-label="Close confirmation" onClick={() => setSignoffDialogOpen(false)} disabled={saving}><X size={18} /></button>
+              <div><p className="wh-eyebrow">WARD 3D · HANDOVER RECIPIENT</p><h2 id="wh-signoff-dialog-title">Complete handover</h2></div>
+              <button type="button" className="wh-icon-button" aria-label="Close confirmation" onClick={closeSignoffDialog} disabled={saving}><X size={18} /></button>
             </div>
-            <p className="wh-page-description">The incoming Nurse in Charge must verify using their own active Ward 3D account. Their password is used only for this confirmation.</p>
+            <p className="wh-page-description">Select the incoming nurse by full name and staff ID. They can start their new briefing after signing in with the email linked to that account.</p>
             <div className="wh-signoff-dialog-fields">
-              <Field label="Incoming NIC email" type="email" value={form.incomingEmail} onChange={(event) => updateForm("incomingEmail", event.target.value)} disabled={saving} placeholder="incoming@gmail.com" />
-              <Field label="Incoming NIC password" type="password" value={form.incomingPassword} onChange={(event) => updateForm("incomingPassword", event.target.value)} disabled={saving} placeholder="Their own password" />
+              <div className="wh-incoming-nurse-lookup">
+                <label className="wh-field">
+                  <span className="wh-clinical-field-label">Incoming nurse — full name or staff ID</span>
+                  <input
+                    value={incomingRecipientSearch}
+                    onChange={(event) => {
+                      setIncomingRecipientSearch(event.target.value);
+                      setIncomingRecipientId("");
+                    }}
+                    disabled={saving}
+                    autoComplete="off"
+                    aria-autocomplete="list"
+                    aria-expanded={incomingRecipientOptions.length > 0}
+                    aria-controls={incomingRecipientOptions.length ? "wh-incoming-nurse-options" : undefined}
+                    placeholder="Start typing a name or staff ID"
+                  />
+                </label>
+                {incomingRecipientLoading && <p className="wh-incoming-nurse-status" role="status">Searching active nurse accounts…</p>}
+                {incomingRecipientError && <p className="wh-incoming-nurse-status error" role="alert">{incomingRecipientError}</p>}
+                {incomingRecipientOptions.length > 0 && (
+                  <div className="wh-incoming-nurse-options" id="wh-incoming-nurse-options" role="listbox" aria-label="Matching nurses">
+                    {incomingRecipientOptions.map((candidate) => (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        role="option"
+                        aria-selected={incomingRecipientId === candidate.id}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setIncomingRecipientId(candidate.id);
+                          setIncomingRecipientSearch(`${candidate.name} - ${candidate.staffNumber}`);
+                          setIncomingRecipientOptions([]);
+                          setIncomingRecipientError("");
+                        }}
+                      >
+                        {candidate.name} - {candidate.staffNumber}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {!incomingRecipientLoading && !incomingRecipientError && incomingRecipientSearch.trim() && !incomingRecipientId && !incomingRecipientOptions.length && (
+                  <p className="wh-incoming-nurse-status" role="status">No active nurse account with a staff ID matches that search.</p>
+                )}
+                {incomingRecipientId && <p className="wh-incoming-nurse-status selected" role="status">Recipient selected. Their email will be matched to their account.</p>}
+              </div>
             </div>
             <div className="wh-record-modal-actions">
-              <button type="button" className="wh-button secondary" onClick={() => setSignoffDialogOpen(false)} disabled={saving}>Cancel</button>
-              <button type="submit" className="wh-button primary" disabled={saving || !form.incomingEmail || !form.incomingPassword}><CheckCircle2 size={16} /> {saving ? "Verifying…" : "Verify & sign off"}</button>
+              <button type="button" className="wh-button secondary" onClick={closeSignoffDialog} disabled={saving}>Cancel</button>
+              <button type="submit" className="wh-button primary" disabled={saving || !incomingRecipientId}><CheckCircle2 size={16} /> {saving ? "Signing off…" : "Sign off & complete"}</button>
             </div>
           </form>
         </div>

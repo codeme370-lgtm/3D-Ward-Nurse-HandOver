@@ -1061,6 +1061,14 @@
   accent-color: #2447a6;
 }
 
+.wh-form-na-value,
+.wh-check-row-na {
+  margin-left: auto;
+  color: #78869c;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .wh-briefing-grid {
   grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
   grid-template-rows: 1.3fr .8fr 1fr 1fr .9fr;
@@ -1694,6 +1702,60 @@
   display: grid;
   gap: 13px;
   margin-top: 18px;
+}
+
+.wh-incoming-nurse-lookup {
+  position: relative;
+}
+
+.wh-incoming-nurse-options {
+  position: absolute;
+  z-index: 85;
+  top: calc(100% - 4px);
+  right: 0;
+  left: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--wh-border);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 30px #10224726;
+}
+
+.wh-incoming-nurse-options button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #edf0f5;
+  background: #fff;
+  padding: 11px 12px;
+  color: #293d68;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wh-incoming-nurse-options button:last-child {
+  border-bottom: 0;
+}
+
+.wh-incoming-nurse-options button:hover,
+.wh-incoming-nurse-options button:focus-visible {
+  outline: 0;
+  background: #f0f5ff;
+}
+
+.wh-incoming-nurse-status {
+  margin: 7px 0 0;
+  color: #62728d;
+  font-size: 11px;
+}
+
+.wh-incoming-nurse-status.error {
+  color: #b4232a;
+}
+
+.wh-incoming-nurse-status.selected {
+  color: #14866b;
 }
 
 .wh-admin-dashboard-app {
@@ -2462,6 +2524,10 @@
   border-color: #d4eae3;
   background: #f5fbf8;
   color: #376a5b;
+}
+
+.wh-check-row-na {
+  flex: 0 0 auto;
 }
 
 .wh-check-row .wh-checkbox {

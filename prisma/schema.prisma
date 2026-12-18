@@ -57,7 +57,7 @@ model WardHandover {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  @@unique([handoverDate, shift])
+  @@index([handoverDate, shift, createdAt])
   @@index([status, handoverDate])
 }
 

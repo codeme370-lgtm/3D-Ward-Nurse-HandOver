@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
-import { verifyPassword } from "@/lib/authHelpers";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
 const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
-const requiredChecks = [
+const signoffCheckIds = [
   "newsPatientsDiscussed",
   "dnarAndPalliativeConfirmed",
   "safeguardingHandedOver",
@@ -13,6 +12,16 @@ const requiredChecks = [
   "controlledDrugsChecked",
   "ttasAndTransportNoted",
 ];
+
+function markBlankValuesAsNA(value) {
+  if (typeof value === "string") return value.trim() ? value : "NA";
+  if (Array.isArray(value)) return value.length ? value.map(markBlankValuesAsNA) : "NA";
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value);
+    return entries.length ? Object.fromEntries(entries.map(([key, item]) => [key, markBlankValuesAsNA(item)])) : "NA";
+  }
+  return value;
+}
 
 export async function GET(request, { params }) {
   try {
@@ -67,7 +76,7 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: "A valid handover payload is required." }, { status: 400 });
     }
     const payload = { ...jsonObject(record.payload), ...jsonObject(body.payload) };
-    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
+    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "incomingSignerRole", "signedOffAt", "formConfigSnapshot"]) {
       if (key === "incomingEmail" || key === "incomingPassword") {
         delete payload[key];
       } else if (key in jsonObject(record.payload)) {
@@ -115,8 +124,10 @@ export async function POST(request, { params }) {
     }
     const { id } = await params;
     const body = await request.json();
-    const incomingEmail = typeof body.incomingEmail === "string" ? body.incomingEmail.trim().toLowerCase() : "";
-    const incomingPassword = typeof body.incomingPassword === "string" ? body.incomingPassword : "";
+    const incomingUserId = typeof body.incomingUserId === "string" ? body.incomingUserId.trim() : "";
+    if (!incomingUserId) {
+      return NextResponse.json({ error: "Select an incoming nurse by full name and staff ID." }, { status: 400 });
+    }
     const record = await prisma.wardHandover.findUnique({ where: { id } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = user.wardRole === "All access";
@@ -131,12 +142,16 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "This handover has already been signed off and locked." }, { status: 409 });
     }
 
-    const incoming = await prisma.user.findUnique({ where: { email: incomingEmail } });
-    if (!incoming || incoming.accountStatus !== "ACTIVE" || !verifyPassword(incomingPassword, incoming.password)) {
-      return NextResponse.json({ error: "The incoming NIC credentials could not be verified." }, { status: 401 });
+    const incoming = await prisma.user.findUnique({
+      where: { id: incomingUserId },
+      select: { id: true, name: true, email: true, staffNumber: true, role: true, accountStatus: true },
+    });
+    const incomingRole = normalizeWardRole(incoming?.role);
+    if (!incoming || incoming.accountStatus !== "ACTIVE" || !["NIC", "Ward staff"].includes(incomingRole)) {
+      return NextResponse.json({ error: "The selected incoming nurse is no longer active. Choose another account." }, { status: 400 });
     }
-    if (incoming.id === user.id || normalizeWardRole(incoming.role) !== "NIC") {
-      return NextResponse.json({ error: "A different active NIC must sign in to confirm the incoming handover." }, { status: 403 });
+    if (incoming.id === user.id) {
+      return NextResponse.json({ error: "Choose a different nurse to receive this handover." }, { status: 400 });
     }
 
     const updated = await prisma.$transaction(async (transaction) => {
@@ -144,15 +159,16 @@ export async function POST(request, { params }) {
       if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
       const payload = jsonObject(current.payload);
       const checks = jsonObject(payload.checks);
-      const missingChecks = requiredChecks.filter((check) => checks[check] !== true);
-      if (missingChecks.length) return { missingChecks };
+      const normalizedChecks = Object.fromEntries(signoffCheckIds.map((check) => [check, checks[check] === true ? true : "NA"]));
 
       const signedOffAt = new Date();
       const signedPayload = {
-        ...payload,
+        ...markBlankValuesAsNA(payload),
+        checks: normalizedChecks,
         outgoingSigner: user.name,
         outgoingSignerRole: user.wardRole,
         incomingSigner: incoming.name,
+        incomingSignerRole: incomingRole,
         signedOffAt: signedOffAt.toISOString(),
       };
       const pdfRecord = { ...current, payload: signedPayload, status: "SIGNED_OFF", signedOffAt };
@@ -177,7 +193,7 @@ export async function POST(request, { params }) {
       if (saved.count !== 1) return { conflict: true };
       const savedRecord = await transaction.wardHandover.findUnique({
         where: { id },
-        select: { id: true, status: true, signedOffAt: true, outgoingNicId: true, incomingNicId: true },
+        select: { id: true, status: true, signedOffAt: true, outgoingNicId: true, incomingNicId: true, payload: true },
       });
       await transaction.wardAuditEvent.create({
         data: {
@@ -194,16 +210,13 @@ export async function POST(request, { params }) {
     if (updated.conflict) {
       return NextResponse.json({ error: "This handover was changed or signed off by another session. Reload the record before continuing." }, { status: 409 });
     }
-    if (updated.missingChecks) {
-      return NextResponse.json({ error: "Complete all six safety checks before signing off.", missingChecks: updated.missingChecks }, { status: 400 });
-    }
     return NextResponse.json({
       record: {
         ...updated.record,
         outgoingNicName: user.name,
         incomingNicName: incoming.name,
       },
-      message: "Handover signed off, locked and saved with its PDF.",
+      message: "Handover signed off and locked. The selected incoming nurse can sign in and start a new briefing.",
     });
   } catch (error) {
     console.error("Unable to sign off Ward 3D handover:", error);

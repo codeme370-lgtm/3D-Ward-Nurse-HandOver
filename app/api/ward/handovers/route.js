@@ -94,7 +94,7 @@ export async function GET(request) {
         createdAt: true,
         updatedAt: true,
       },
-      orderBy: [{ handoverDate: "desc" }, { shift: "asc" }, { id: "asc" }],
+      orderBy: [{ handoverDate: "desc" }, { shift: "asc" }, { createdAt: "desc" }, { id: "desc" }],
       ...(id ? {} : { skip: (page - 1) * limit, take: limit }),
     })]);
 
@@ -148,10 +148,34 @@ export async function POST(request) {
 
     const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM);
     const initialPayload = { ...jsonObject(body.payload), date: body.date, shift, nic: user.name };
-    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
+    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "incomingSignerRole", "signedOffAt", "formConfigSnapshot"]) {
       delete initialPayload[key];
     }
-    const record = await prisma.$transaction(async (transaction) => {
+
+    const result = await prisma.$transaction(async (transaction) => {
+      const latest = await transaction.wardHandover.findFirst({
+        where: { handoverDate, shift },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      });
+      if (latest?.status === "IN_PROGRESS") {
+        if (latest.nurseInChargeId === user.id || user.wardRole === "All access") {
+          await transaction.wardAuditEvent.create({
+            data: {
+              actorUserId: user.id,
+              actorEmail: user.email,
+              action: "Opened",
+              recordId: latest.id,
+              device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+            },
+          });
+          return { record: latest, resumed: true };
+        }
+        return { conflict: true };
+      }
+      if (latest?.status === "SIGNED_OFF" && latest.incomingNicId && latest.incomingNicId !== user.id && user.wardRole !== "All access") {
+        return { notSelectedRecipient: true };
+      }
+
       const created = await transaction.wardHandover.create({
         data: {
           handoverDate,
@@ -180,12 +204,32 @@ export async function POST(request) {
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
         },
       });
-      return created;
-    });
-    return NextResponse.json({ record: { ...record, nurseInChargeRole: user.wardRole } }, { status: 201 });
+      return { record: created, resumed: false };
+    }, { isolationLevel: "Serializable" });
+    if (result.conflict) {
+      return NextResponse.json({ error: "An in-progress handover already exists for this date and shift." }, { status: 409 });
+    }
+    if (result.notSelectedRecipient) {
+      return NextResponse.json({ error: "You are not the selected incoming nurse for the latest handover. Sign in with the selected account." }, { status: 403 });
+    }
+    let nurseInChargeRole = user.wardRole;
+    if (result.record.nurseInChargeId !== user.id) {
+      const owner = await prisma.user.findUnique({
+        where: { id: result.record.nurseInChargeId },
+        select: { role: true },
+      });
+      nurseInChargeRole = normalizeWardRole(owner?.role);
+    }
+    return NextResponse.json(
+      { record: { ...result.record, nurseInChargeRole } },
+      { status: result.resumed ? 200 : 201 },
+    );
   } catch (error) {
     if (error?.code === "P2002") {
       return NextResponse.json({ error: "A handover already exists for this date and shift. Open the existing record instead." }, { status: 409 });
+    }
+    if (error?.code === "P2034") {
+      return NextResponse.json({ error: "Another handover was started at the same time. Reload and try again." }, { status: 409 });
     }
     console.error("Unable to start Ward 3D handover:", error);
     return NextResponse.json({ error: "Unable to start a new handover." }, { status: 500 });
