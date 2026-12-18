@@ -67,7 +67,7 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: "A valid handover payload is required." }, { status: 400 });
     }
     const payload = { ...jsonObject(record.payload), ...jsonObject(body.payload) };
-    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
+    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
       if (key === "incomingEmail" || key === "incomingPassword") {
         delete payload[key];
       } else if (key in jsonObject(record.payload)) {
@@ -110,8 +110,8 @@ export async function PATCH(request, { params }) {
 export async function POST(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC"])) {
-      return NextResponse.json({ error: "Only an active NIC or All access account can sign off a handover." }, { status: user ? 403 : 401 });
+    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
+      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can sign off a handover." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;
     const body = await request.json();
@@ -125,7 +125,7 @@ export async function POST(request, { params }) {
       : null;
     const canSignOffWardStaffHandover = user.wardRole === "NIC" && normalizeWardRole(starter?.role) === "Ward staff";
     if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !canSignOffWardStaffHandover) {
-      return NextResponse.json({ error: "Only the NIC who started this handover can sign it off." }, { status: 403 });
+      return NextResponse.json({ error: "Only the handover starter, an authorised NIC for a Ward staff handover, or All access can sign it off." }, { status: 403 });
     }
     if (record.status !== "IN_PROGRESS") {
       return NextResponse.json({ error: "This handover has already been signed off and locked." }, { status: 409 });
@@ -151,6 +151,7 @@ export async function POST(request, { params }) {
       const signedPayload = {
         ...payload,
         outgoingSigner: user.name,
+        outgoingSignerRole: user.wardRole,
         incomingSigner: incoming.name,
         signedOffAt: signedOffAt.toISOString(),
       };

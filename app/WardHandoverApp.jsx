@@ -1132,7 +1132,11 @@ export default function WardHandoverApp() {
   }
 
   const canEditForm = ["NIC", "Ward staff", "All access"].includes(role) && Boolean(activeRecord) && !isLocked;
-  const canSignOffHandover = canEditForm && (role === "All access" || (role === "NIC" && (activeRecord.nurseInChargeId === user?.id || activeRecord.nurseInChargeRole === "Ward staff")));
+  const canSignOffHandover = canEditForm && (
+    role === "All access"
+    || (["NIC", "Ward staff"].includes(role) && activeRecord.nurseInChargeId === user?.id)
+    || (role === "NIC" && activeRecord.nurseInChargeRole === "Ward staff")
+  );
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -1722,9 +1726,9 @@ export default function WardHandoverApp() {
                   <div className="wh-signoff-right">
                     <article className="wh-panel wh-reference-panel wh-signoff-summary">
                       <div className="wh-panel-heading"><h2>Handover Sign-off</h2></div>
-                      <p className="wh-signoff-intro">Outgoing and incoming Nurse in Charge confirm the briefing has been given, and that DNAR, deterioration, safeguarding and controlled drug items were discussed.</p>
+                      <p className="wh-signoff-intro">The outgoing nurse and incoming Nurse in Charge confirm the briefing has been given, and that DNAR, deterioration, safeguarding and controlled drug items were discussed.</p>
                       <div className="wh-signoff-details">
-                        <div><strong>Outgoing NIC:</strong><span>{activeRecord?.outgoingNicName || user.name}</span></div>
+                        <div><strong>{activeRecord?.nurseInChargeRole === "Ward staff" ? "Outgoing nurse:" : "Outgoing NIC:"}</strong><span>{activeRecord?.outgoingNicName || user.name}</span></div>
                         <div><strong>Incoming NIC:</strong><span>{activeRecord?.incomingNicName || (isLocked ? form.incomingSigner : "Pending incoming NIC confirmation")}</span></div>
                         <div><strong>Time of handover:</strong><span>{activeRecord?.signedOffAt || activeRecord?.createdAt ? new Date(activeRecord.signedOffAt || activeRecord.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "Not started"}</span></div>
                       </div>

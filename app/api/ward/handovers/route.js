@@ -148,7 +148,7 @@ export async function POST(request) {
 
     const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM);
     const initialPayload = { ...jsonObject(body.payload), date: body.date, shift, nic: user.name };
-    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
+    for (const key of ["incomingEmail", "incomingPassword", "outgoingSigner", "outgoingSignerRole", "incomingSigner", "signedOffAt", "formConfigSnapshot"]) {
       delete initialPayload[key];
     }
     const record = await prisma.$transaction(async (transaction) => {
@@ -182,7 +182,7 @@ export async function POST(request) {
       });
       return created;
     });
-    return NextResponse.json({ record }, { status: 201 });
+    return NextResponse.json({ record: { ...record, nurseInChargeRole: user.wardRole } }, { status: 201 });
   } catch (error) {
     if (error?.code === "P2002") {
       return NextResponse.json({ error: "A handover already exists for this date and shift. Open the existing record instead." }, { status: 409 });
