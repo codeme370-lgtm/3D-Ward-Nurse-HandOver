@@ -46,6 +46,7 @@ export default function SuperAdminManagementPage() {
   const [admins, setAdmins] = useState([]);
   const [nurses, setNurses] = useState([]);
   const [pendingRemovals, setPendingRemovals] = useState([]);
+  const [warning, setWarning] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -55,6 +56,7 @@ export default function SuperAdminManagementPage() {
   const loadManagementData = useCallback(async () => {
     setLoading(true);
     setError("");
+    setWarning("");
     try {
       const response = await fetch("/api/super-admin/management");
       const data = await response.json();
@@ -62,6 +64,7 @@ export default function SuperAdminManagementPage() {
       setAdmins(data.admins || []);
       setNurses(data.nurses || []);
       setPendingRemovals(data.pendingRemovals || []);
+      setWarning(data.warning || "");
     } catch (loadError) {
       setError(loadError.message);
     } finally {
@@ -187,6 +190,7 @@ export default function SuperAdminManagementPage() {
           </header>
 
           {error && <p className="wh-auth-error" role="alert">{error}</p>}
+          {warning && <p className="wh-auth-error" role="alert">{warning}</p>}
           {message && <p className="wh-super-admin-success" role="status">{message}</p>}
 
           <article className="wh-panel wh-admin-panel wh-super-admin-requests wh-super-admin-management">

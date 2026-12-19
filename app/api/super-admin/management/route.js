@@ -30,22 +30,15 @@ export async function GET(request) {
       return NextResponse.json({ error: "Only a Super Admin can manage administrator roles." }, { status: actor ? 403 : 401 });
     }
 
-    const [users, requests] = await Promise.all([
-      prisma.user.findMany({
-        where: { accountStatus: "ACTIVE" },
-        select: { id: true, name: true, email: true, staffNumber: true, role: true, staffRole: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.superAdminRemovalRequest.findMany({
-        where: { status: "PENDING" },
-        orderBy: { requestedAt: "asc" },
-      }),
-    ]);
-
-    const admins = users
+    const users = await prisma.user.findMany({
+      select: { id: true, name: true, email: true, staffNumber: true, role: true, staffRole: true, accountStatus: true },
+      orderBy: { name: "asc" },
+    });
+    const activeUsers = users.filter((user) => String(user.accountStatus).toUpperCase() === "ACTIVE");
+    const admins = activeUsers
       .filter((user) => normalizeWardRole(user.role) === "Super admin")
       .map(({ id, name, email, staffNumber }) => ({ id, name, email, staffNumber }));
-    const nurses = users
+    const nurses = activeUsers
       .filter((user) => normalizeWardRole(user.role) !== "Super admin" && isClinicalNurse(user.role))
       .map(({ id, name, email, staffNumber, role }) => ({
         id,
@@ -54,6 +47,24 @@ export async function GET(request) {
         staffNumber,
         role: normalizeWardRole(role),
       }));
+
+    let requests = [];
+    let warning = "";
+    if (!prisma.superAdminRemovalRequest) {
+      warning = "Removal approvals are unavailable until the Super Admin removal migration and Prisma Client are updated.";
+    } else {
+      try {
+        requests = await prisma.superAdminRemovalRequest.findMany({
+          where: { status: "PENDING" },
+          orderBy: { requestedAt: "asc" },
+        });
+      } catch (error) {
+        if (error?.code !== "P2021") throw error;
+        console.error("Super Admin removal request table is missing; load its migration before using removal approvals:", error);
+        warning = "The administrator list loaded, but removal approvals are unavailable until the Super Admin removal migration is applied.";
+      }
+    }
+
     const relatedIds = [...new Set(requests.flatMap((item) => [item.targetUserId, item.requestedById]))];
     const relatedUsers = relatedIds.length
       ? await prisma.user.findMany({
@@ -66,6 +77,7 @@ export async function GET(request) {
     return NextResponse.json({
       admins,
       nurses,
+      warning,
       pendingRemovals: requests.map((item) => ({
         id: item.id,
         requestedAt: item.requestedAt,
@@ -148,6 +160,11 @@ export async function POST(request) {
       }
 
       if (adminCount > 2) {
+          if (!transaction.superAdminRemovalRequest) {
+            const error = new Error("Removal approvals are unavailable until the Super Admin removal migration and Prisma Client are updated.");
+            error.status = 503;
+            throw error;
+          }
         const existing = await transaction.superAdminRemovalRequest.findFirst({
           where: { targetUserId, status: "PENDING" },
           select: { id: true },
@@ -193,6 +210,9 @@ export async function POST(request) {
     }, { status: result.pending ? 202 : 200 });
   } catch (error) {
     if (error?.status) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error?.code === "P2021") {
+      return NextResponse.json({ error: "Removal approvals are unavailable until the Super Admin removal migration is applied." }, { status: 503 });
+    }
     if (error?.code === "P2034") {
       return NextResponse.json({ error: "Administrator roles changed at the same time. Refresh the page and try again." }, { status: 409 });
     }

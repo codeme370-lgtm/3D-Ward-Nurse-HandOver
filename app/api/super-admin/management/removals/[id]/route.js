@@ -21,6 +21,11 @@ export async function PATCH(request, { params }) {
     }
 
     const message = await prisma.$transaction(async (transaction) => {
+      if (!transaction.superAdminRemovalRequest) {
+        const error = new Error("Removal approvals are unavailable until the Super Admin removal migration and Prisma Client are updated.");
+        error.status = 503;
+        throw error;
+      }
       const removalRequest = await transaction.superAdminRemovalRequest.findUnique({ where: { id } });
       if (!removalRequest || removalRequest.status !== "PENDING") {
         const error = new Error("This removal request is no longer pending.");
@@ -84,6 +89,9 @@ export async function PATCH(request, { params }) {
     return NextResponse.json({ message });
   } catch (error) {
     if (error?.status) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error?.code === "P2021") {
+      return NextResponse.json({ error: "Removal approvals are unavailable until the Super Admin removal migration is applied." }, { status: 503 });
+    }
     if (error?.code === "P2034") {
       return NextResponse.json({ error: "Administrator roles changed at the same time. Refresh the page and try again." }, { status: 409 });
     }
