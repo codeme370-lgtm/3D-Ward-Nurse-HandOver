@@ -42,6 +42,7 @@ import {
   Siren,
   Stethoscope,
   Users,
+  UserRound,
   X,
 } from "lucide-react";
 
@@ -1575,7 +1576,7 @@ export default function WardHandoverApp() {
             }}><Shield size={15} /> {isSuperAdminFormsMode ? "Super Admin" : "Admin"}</button>
           )}
           <span className="wh-secure-label"><ShieldCheck size={15} /> Secure workspace</span>
-          <span className="wh-user-chip"><Users size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
+          <span className="wh-user-chip"><UserRound size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
           <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>
           <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
         </div>

@@ -107,6 +107,57 @@
   gap: 14px;
 }
 
+.wh-user-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.wh-user-chip > svg {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background: #edf2ff;
+  padding: 6px;
+  color: #2447a6;
+}
+
+.wh-user-chip > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wh-user-chip strong {
+  overflow: hidden;
+  color: #263a63;
+  font-size: 12px;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wh-user-chip small {
+  color: #64728e;
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.wh-topbar-tools .wh-signout {
+  border-color: #efc7ca;
+  background: #fff5f5;
+  color: #b4232a;
+}
+
+.wh-topbar-tools .wh-signout:hover {
+  border-color: #d98b91;
+  background: #fde9ea;
+  color: #8f1720;
+}
+
 .wh-secure-label,
 .wh-save-state {
   display: inline-flex;

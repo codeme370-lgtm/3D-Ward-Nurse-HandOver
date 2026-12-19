@@ -157,7 +157,7 @@ export default function SuperAdminManagementPage() {
         <div className="wh-topbar-tools">
           <span className="wh-user-chip"><ShieldCheck size={16} /><span><strong>{user.name}</strong><small>Super admin</small></span></span>
           <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
-          <button className="wh-icon-button" onClick={handleSignOut} aria-label="Sign out"><LogOut size={17} /></button>
+          <button className="wh-icon-button wh-signout" onClick={handleSignOut} aria-label="Sign out"><LogOut size={17} /></button>
         </div>
       </header>
 
