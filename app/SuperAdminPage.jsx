@@ -15,6 +15,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  UserCog,
   Users,
   XCircle,
 } from "lucide-react";
@@ -182,6 +183,7 @@ export default function SuperAdminPage() {
           <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D administration</small></Link>
           <div className="wh-sidebar-heading">SUPER ADMIN</div>
           <Link className="wh-side-link active" href="/super-admin" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Access requests</span></Link>
+          <Link className="wh-side-link" href="/super-admin/administrators" onClick={() => setMenuOpen(false)}><UserCog size={18} /><span>Administrators</span></Link>
           <div className="wh-sidebar-heading">ADMIN PAGES</div>
           {adminPages.map(({ label, href, icon: Icon }) => (
             <Link className="wh-side-link" href={href} key={href} onClick={() => setMenuOpen(false)}>

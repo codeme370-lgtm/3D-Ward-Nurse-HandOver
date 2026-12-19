@@ -1568,7 +1568,7 @@ export default function WardHandoverApp() {
           </div>
         )}
         <div className="wh-topbar-tools">
-          {showAdminAccessButton && (
+          {showAdminAccessButton && !adminWorkspace && (
             <button type="button" className="wh-button primary compact wh-admin-access-button" onClick={() => {
               if (isSuperAdminFormsMode) openSuperAdminDashboard();
               else if (adminHomeScreen) setScreen(adminHomeScreen);
@@ -1619,7 +1619,7 @@ export default function WardHandoverApp() {
           {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
             <header className="wh-dashboard-header">
               <div><h1>Dashboard</h1><p>Ward 3D overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
-              <div><button className="wh-button secondary compact" onClick={() => setScreen(adminHomeScreen)}>Admin</button><button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={17} /></button><button className="wh-button secondary compact" onClick={refreshDashboard} disabled={loadingScreen}><Activity size={14} className={loadingScreen ? "wh-spin" : ""} /> {loadingScreen ? "Refreshing…" : "Refresh"}</button><span className="wh-data-mode">Live data</span></div>
+              <div><button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={17} /></button><button className="wh-button secondary compact" onClick={refreshDashboard} disabled={loadingScreen}><Activity size={14} className={loadingScreen ? "wh-spin" : ""} /> {loadingScreen ? "Refreshing…" : "Refresh"}</button><span className="wh-data-mode">Live data</span></div>
             </header>
           )}
           {adminWorkspace && screen !== "dashboard" && (
@@ -1629,7 +1629,6 @@ export default function WardHandoverApp() {
                 <p>{screen === "records" ? "Search, open and print past handovers" : screen === "users" ? "Who can see and do what" : screen === "form-settings" ? "Change the handover form without a developer" : screen === "reports" ? "Trends across shifts · no patient identifiers" : screen === "audit" ? "Who viewed, edited, signed off or exported" : "How long records are kept and how they are protected"}</p>
               </div>
               <div className="wh-admin-header-actions">
-                {adminHomeScreen && <button className="wh-button secondary compact" onClick={() => setScreen(adminHomeScreen)}>Admin</button>}
                 <button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={16} /></button>
                 {screen === "records" && <button className="wh-button secondary compact" onClick={downloadRecordList}><Download size={15} /> Export list</button>}
                 {screen === "users" && ["Admin", "All access", "Super admin"].includes(role) && <button className="wh-button primary compact" onClick={() => setNewUserDialogOpen(true)}><Plus size={15} /> Add user</button>}

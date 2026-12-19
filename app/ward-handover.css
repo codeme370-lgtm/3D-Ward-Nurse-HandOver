@@ -4183,6 +4183,42 @@
   gap: 5px;
 }
 
+.wh-super-admin-management {
+  margin-bottom: 18px;
+}
+
+.wh-super-admin-management td > button {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #3156b2;
+  border-radius: 5px;
+  background: #2447a6;
+  padding: 0 9px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wh-super-admin-management td > button.danger {
+  border-color: #df4854;
+  background: #fff;
+  color: #c93743;
+}
+
+.wh-super-admin-management td > button:disabled {
+  cursor: not-allowed;
+  opacity: .66;
+}
+
+.wh-super-admin-self-label {
+  color: #64728e;
+  font-size: 11px;
+}
+
 .wh-super-admin-success {
   margin: 12px 0;
   border: 1px solid #b9e4ce;
@@ -6355,5 +6391,110 @@ body > .wh-auth-loading {
   .wh-ward-admin-app .wh-dashboard-main-area {
     min-height: 0;
     padding: 0 !important;
+  }
+}
+
+.wh-ward-admin-app > .wh-topbar {
+  display: grid;
+  grid-template-areas: "brand title tools";
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 8px 24px;
+}
+
+.wh-ward-admin-app > .wh-topbar .wh-brand {
+  grid-area: brand;
+  min-width: 0;
+}
+
+.wh-ward-admin-app > .wh-topbar .wh-topbar-title {
+  grid-area: title;
+  min-width: 0;
+  flex: initial;
+  white-space: normal;
+}
+
+.wh-ward-admin-app > .wh-topbar .wh-topbar-tools {
+  grid-area: tools;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.wh-ward-admin-app > .wh-topbar .wh-user-chip,
+.wh-ward-admin-app > .wh-topbar .wh-user-chip > span {
+  min-width: 0;
+}
+
+.wh-ward-admin-app > .wh-topbar .wh-user-chip strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wh-ward-admin-app .wh-dashboard-header {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.wh-ward-admin-app .wh-dashboard-header > div:first-child {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.wh-ward-admin-app .wh-dashboard-header > div:last-child,
+.wh-ward-admin-app .wh-admin-header-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 980px) {
+  .wh-ward-admin-app > .wh-topbar {
+    grid-template-areas:
+      "brand tools"
+      "title title";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .wh-ward-admin-app > .wh-topbar {
+    grid-template-areas:
+      "brand tools"
+      "title title";
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+
+  .wh-ward-admin-app > .wh-topbar .wh-topbar-title {
+    font-size: 15px;
+  }
+
+  .wh-ward-admin-app > .wh-topbar .wh-topbar-tools {
+    gap: 8px;
+  }
+
+  .wh-ward-admin-app > .wh-topbar .wh-secure-label {
+    display: none;
+  }
+
+  .wh-ward-admin-app .wh-dashboard-header > div:last-child,
+  .wh-ward-admin-app .wh-admin-header-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  .wh-ward-admin-app > .wh-topbar .wh-user-chip {
+    max-width: 120px;
   }
 }

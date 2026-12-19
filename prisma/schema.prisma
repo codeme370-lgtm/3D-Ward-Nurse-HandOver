@@ -42,6 +42,19 @@ model WardAccessRequest {
   @@index([status, requestedAt])
 }
 
+model SuperAdminRemovalRequest {
+  id           String   @id @default(cuid())
+  targetUserId String
+  requestedById String
+  approvedById String?
+  status       String   @default("PENDING")
+  requestedAt  DateTime @default(now())
+  decidedAt    DateTime?
+
+  @@index([status, requestedAt])
+  @@index([targetUserId, status])
+}
+
 model WardHandover {
   id              String   @id @default(cuid())
   handoverDate    DateTime @db.Date
