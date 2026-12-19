@@ -3496,6 +3496,10 @@
   box-shadow: 0 20px 70px #0e20404d;
 }
 
+.wh-record-print-letterhead {
+  display: none;
+}
+
 .wh-inactivity-backdrop {
   z-index: 80;
 }
@@ -4373,6 +4377,17 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 13mm 16mm;
+  }
+  html,
+  body {
+    color: #1c2d44 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   .wh-topbar,
   .wh-sidebar,
   .wh-nurse-tabs,
@@ -4391,13 +4406,85 @@
   }
   .wh-modal-backdrop {
     position: static;
+    display: block;
     background: #fff;
     padding: 0;
   }
   .wh-record-modal {
+    width: 100%;
+    max-width: none;
     max-height: none;
+    overflow: visible;
     border: 0;
     box-shadow: none;
+    padding: 0;
+  }
+  .wh-record-print-letterhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding: 10px 0;
+    border-top: 6px solid #b4232a;
+    border-bottom: 2px solid #172443;
+    color: #172443;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .wh-record-print-letterhead > span {
+    display: grid;
+    gap: 3px;
+  }
+  .wh-record-print-letterhead strong {
+    font-size: 15px;
+    letter-spacing: .06em;
+  }
+  .wh-record-print-letterhead small {
+    color: #63738a;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .wh-record-modal .wh-panel-heading {
+    padding: 11px 12px;
+    border-left: 4px solid #b4232a;
+    background: #edf2f7 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .wh-record-modal .wh-panel-heading h2 {
+    color: #172443;
+    font-size: 17px;
+  }
+  .wh-record-modal-content {
+    margin-top: 10px;
+    border-top: 1px solid #d8e0ea;
+    border-bottom: 1px solid #d8e0ea;
+  }
+  .wh-record-modal-content strong,
+  .wh-record-modal-content span {
+    padding: 6px 8px;
+    border-bottom: 1px solid #e4e9ef;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .wh-record-modal-content strong {
+    background: #f1f5f9 !important;
+    color: #2447a6;
+  }
+  .wh-record-modal-content span {
+    background: #fff !important;
+    color: #1c2d44;
+  }
+  .wh-record-modal::after {
+    display: block;
+    margin-top: 14px;
+    padding-top: 7px;
+    border-top: 1px solid #d8e0ea;
+    color: #63738a;
+    content: "CONFIDENTIAL - handle in accordance with Trust policy";
+    font-size: 8px;
   }
   .wh-app,
   .wh-content,

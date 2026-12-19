@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
+import { getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
@@ -73,7 +73,7 @@ export async function GET(request) {
         };
     const limit = Math.min(Math.max(Number(search.get("limit")) || 100, 1), 250);
     const page = Math.max(Number.parseInt(search.get("page") || "1", 10) || 1, 1);
-    if (getWardOperationalRole(user) === "Ward staff" && !id && !date) {
+    if (user?.wardRole === "Ward staff" && !id && !date) {
       return NextResponse.json({ error: "Ward staff can view the current handover only." }, { status: 400 });
     }
     const [total, records] = await Promise.all([

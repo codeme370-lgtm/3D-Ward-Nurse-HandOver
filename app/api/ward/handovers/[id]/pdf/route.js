@@ -17,7 +17,9 @@ export async function GET(request, { params }) {
     }
 
     let pdfData = record.pdfData;
-    if (!pdfData) {
+    const hasCurrentLayout = pdfData
+      && Buffer.from(pdfData).includes(Buffer.from("%WARD3D-HANDOVER-V2"));
+    if (!hasCurrentLayout) {
       pdfData = buildHandoverPdf(record);
       await prisma.wardHandover.update({
         where: { id },

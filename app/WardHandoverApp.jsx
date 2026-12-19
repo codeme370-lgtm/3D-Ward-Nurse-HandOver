@@ -386,6 +386,97 @@ function csvEscape(value) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+function buildAggregateReportDocument(report) {
+  const concerns = (report.concernCounts || []).map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${escapeHtml(item.count)}</td></tr>`).join("");
+  const incidents = (report.incidentCategories || []).map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${escapeHtml(item.count)}</td></tr>`).join("");
+  const weeks = (report.weeklyCompletion || []).map((week) => `<tr><td>${escapeHtml(week.week)}</td><td>${escapeHtml(week.completed)}</td><td>${escapeHtml(week.total)}</td></tr>`).join("");
+  const metrics = [
+    ["Completion rate", `${report.summary.completionRate}%`, `${report.summary.signedOff} of ${report.summary.totalHandovers} signed off`],
+    ["Incidents (Datix)", report.summary.incidents, "Recorded in the selected period"],
+    ["Complaints", report.summary.complaints, "Recorded in the selected period"],
+    ["Average patients / shift", report.summary.averagePatientsPerShift, "Based on recorded counts"],
+    ["Occupancy", `${report.summary.occupancyRate}%`, "Based on occupied and empty beds"],
+  ].map(([label, value, note]) => `<article class="metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></article>`).join("");
+  const emptyRow = (columns) => `<tr><td colspan="${columns}" class="empty">No data recorded for this period.</td></tr>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ward 3D aggregate report</title>
+  <style>
+    @page { size: A4 portrait; margin: 15mm 14mm 17mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; color: #1c2d44; background: #fff; font: 10px/1.45 Arial, Helvetica, sans-serif; }
+    .document { max-width: 180mm; margin: 0 auto; }
+    .letterhead { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 11px 0 12px; border-top: 7px solid #b4232a; border-bottom: 2px solid #172443; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark { display: grid; width: 39px; height: 39px; place-items: center; background: #172443; color: #fff; font-size: 15px; font-weight: 700; }
+    .brand-name { display: block; color: #172443; font-size: 15px; font-weight: 700; letter-spacing: .06em; }
+    .brand-subtitle { display: block; margin-top: 2px; color: #63738a; font-size: 8px; letter-spacing: .08em; }
+    .letterhead-meta { color: #2447a6; font-size: 8px; font-weight: 700; letter-spacing: .09em; text-align: right; text-transform: uppercase; }
+    .title-block { padding: 19px 0 13px; }
+    .eyebrow { margin: 0 0 5px; color: #b4232a; font-size: 8px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 0; color: #172443; font-size: 22px; line-height: 1.15; }
+    .description { margin: 6px 0 0; color: #63738a; font-size: 9px; }
+    .filters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+    .filter { min-height: 43px; padding: 8px 10px; border: 1px solid #d8e0ea; border-left: 3px solid #2447a6; background: #f1f5f9; }
+    .filter span, .metric span { display: block; color: #63738a; font-size: 7px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .filter strong { display: block; margin-top: 3px; color: #172443; font-size: 10px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 15px; }
+    .metric { min-height: 70px; padding: 10px; border: 1px solid #d8e0ea; border-top: 3px solid #2447a6; background: #f8fafc; break-inside: avoid; }
+    .metric strong { display: block; margin: 6px 0 3px; color: #172443; font-size: 20px; line-height: 1; }
+    .metric small { color: #63738a; font-size: 7px; }
+    .section { margin: 14px 0 0; break-inside: avoid; }
+    h2 { margin: 0 0 6px; padding: 6px 8px; border-left: 3px solid #b4232a; background: #edf2f7; color: #172443; font-size: 10px; letter-spacing: .04em; }
+    table { width: 100%; border-collapse: collapse; font-size: 9px; }
+    thead { display: table-header-group; }
+    th { padding: 6px 8px; background: #172443; color: #fff; font-size: 7px; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
+    td { padding: 6px 8px; border-bottom: 1px solid #d8e0ea; }
+    tbody tr:nth-child(even) { background: #f5f7fa; }
+    tr { break-inside: avoid; }
+    .empty { color: #63738a; font-style: italic; }
+    footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #d8e0ea; color: #63738a; font-size: 7px; }
+    @media screen {
+      body { padding: 22px; background: #edf1f5; }
+      .document { padding: 22px; background: #fff; box-shadow: 0 8px 35px #17244322; }
+    }
+  </style>
+</head>
+<body>
+  <main class="document">
+    <header class="letterhead">
+      <div class="brand"><span class="brand-mark">W3</span><span><strong class="brand-name">BARTS HEALTH</strong><small class="brand-subtitle">NHS TRUST · WARD 3D</small></span></div>
+      <div class="letterhead-meta">Quality &amp; safety<br>Aggregate report</div>
+    </header>
+    <section class="title-block">
+      <p class="eyebrow">Ward 3D · Safety briefing &amp; handover</p>
+      <h1>Aggregate ward report</h1>
+      <p class="description">Operational trends only. This report does not include patient-level identifiers.</p>
+    </section>
+    <section class="filters" aria-label="Report filters">
+      <div class="filter"><span>Reporting period</span><strong>Last ${escapeHtml(report.periodDays)} days</strong></div>
+      <div class="filter"><span>Shift</span><strong>${escapeHtml(report.shift)}</strong></div>
+      <div class="filter"><span>Section</span><strong>${escapeHtml(report.section)}</strong></div>
+    </section>
+    <section class="metrics" aria-label="Report summary">${metrics}</section>
+    <section class="section"><h2>Most frequent concerns</h2><table><thead><tr><th>Concern</th><th>Count</th></tr></thead><tbody>${concerns || emptyRow(2)}</tbody></table></section>
+    <section class="section"><h2>Incidents by category</h2><table><thead><tr><th>Category</th><th>Count</th></tr></thead><tbody>${incidents || emptyRow(2)}</tbody></table></section>
+    <section class="section"><h2>Handover completion by week</h2><table><thead><tr><th>Week starting</th><th>Signed off</th><th>Total</th></tr></thead><tbody>${weeks || emptyRow(3)}</tbody></table></section>
+    <footer>Confidential operational information · Generated ${escapeHtml(new Date().toLocaleString("en-GB"))} · Barts Health NHS Trust · Ward 3D</footer>
+  </main>
+  <script>window.onload = () => window.print();</script>
+</body>
+</html>`;
+}
+
 function formatHandover(record) {
   const concerns = record.payload?.concerns || {};
   const countEnabled = (name) => {
@@ -675,8 +766,8 @@ export default function WardHandoverApp() {
   const [hasFormDraft, setHasFormDraft] = useState(false);
   const [retentionSettings, setRetentionSettings] = useState(initialRetentionSettings);
   const [retentionSummary, setRetentionSummary] = useState(null);
-  const [auditFiltersDraft, setAuditFiltersDraft] = useState({ search: "", action: "All", user: "All", days: 7 });
-  const [auditFilters, setAuditFilters] = useState({ search: "", action: "All", user: "All", days: 7 });
+  const [auditFiltersDraft, setAuditFiltersDraft] = useState({ search: "", action: "All", user: "All", days: 0 });
+  const [auditFilters, setAuditFilters] = useState({ search: "", action: "All", user: "All", days: 0 });
   const [auditPagination, setAuditPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
   const [auditPage, setAuditPage] = useState(1);
   const [auditUsers, setAuditUsers] = useState([]);
@@ -1127,13 +1218,8 @@ export default function WardHandoverApp() {
       notify(error.message);
       return;
     }
-    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    })[character]);
-    const concerns = report.concernCounts.map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${item.count}</td></tr>`).join("");
-    const incidents = report.incidentCategories.map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${item.count}</td></tr>`).join("");
-    const weeks = report.weeklyCompletion.map((week) => `<tr><td>${escapeHtml(week.week)}</td><td>${week.completed}</td><td>${week.total}</td></tr>`).join("");
-    printWindow.document.write(`<!doctype html><html><head><title>Ward 3D aggregate report</title><style>body{font:12px Arial,sans-serif;color:#172443;margin:32px}h1{color:#2447a6}h2{margin-top:24px;color:#2447a6}p{color:#536687}.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.metrics div{border:1px solid #dce3ee;padding:12px}.metrics strong{display:block;font-size:23px;margin-top:8px}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #dce3ee;padding:8px}th{color:#2447a6}footer{margin-top:24px;color:#687895;font-size:10px}</style></head><body><h1>Ward 3D · Reports</h1><p>Aggregate trends · Last ${report.periodDays} days · Shift: ${escapeHtml(report.shift)} · Section: ${escapeHtml(report.section)}</p><div class="metrics"><div>Completion rate<strong>${report.summary.completionRate}%</strong>${report.summary.signedOff} of ${report.summary.totalHandovers} signed off</div><div>Incidents (Datix)<strong>${report.summary.incidents}</strong></div><div>Complaints<strong>${report.summary.complaints}</strong></div><div>Average patients / shift<strong>${report.summary.averagePatientsPerShift}</strong></div><div>Occupancy<strong>${report.summary.occupancyRate}%</strong></div></div><h2>Most frequent concerns</h2><table><thead><tr><th>Concern</th><th>Count</th></tr></thead><tbody>${concerns || "<tr><td colspan='2'>No concerns recorded.</td></tr>"}</tbody></table><h2>Incidents by category</h2><table><thead><tr><th>Category</th><th>Count</th></tr></thead><tbody>${incidents || "<tr><td colspan='2'>No incidents recorded.</td></tr>"}</tbody></table><h2>Handover completion by week</h2><table><thead><tr><th>Week starting</th><th>Signed off</th><th>Total</th></tr></thead><tbody>${weeks || "<tr><td colspan='3'>No handovers recorded.</td></tr>"}</tbody></table><footer>Aggregated information only. No patient-level details are included.</footer><script>window.onload=()=>window.print()</script></body></html>`);
+    printWindow.document.open();
+    printWindow.document.write(buildAggregateReportDocument(report));
     printWindow.document.close();
   }
 
@@ -1312,7 +1398,7 @@ export default function WardHandoverApp() {
   }, [authLoading, user?.id, role, screen, currentRecordPage, recordFilters]);
 
   useEffect(() => {
-    if (authLoading || !user || screen !== "audit" || !["Ward manager", "Admin", "IG auditor", "All access"].includes(role)) return undefined;
+    if (authLoading || !user || screen !== "audit" || !["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role)) return undefined;
     let cancelled = false;
     const params = new URLSearchParams({
       days: String(auditFilters.days),
@@ -2131,7 +2217,7 @@ export default function WardHandoverApp() {
                   <label className="wh-audit-search"><span className="sr-only">Search audit log</span><input placeholder="Search by user, action or record…" value={auditFiltersDraft.search} onChange={(event) => setAuditFiltersDraft((current) => ({ ...current, search: event.target.value }))} /></label>
                   <label><span className="sr-only">Filter by action</span><select value={auditFiltersDraft.action} onChange={(event) => setAuditFiltersDraft((current) => ({ ...current, action: event.target.value }))}><option value="All">Action: All</option>{auditActions.map((action) => <option key={action} value={action}>{action}</option>)}</select></label>
                   <label><span className="sr-only">Filter by user</span><select value={auditFiltersDraft.user} onChange={(event) => setAuditFiltersDraft((current) => ({ ...current, user: event.target.value }))}><option value="All">User: All</option>{auditUsers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                  <label><span className="sr-only">Audit period</span><select value={auditFiltersDraft.days} onChange={(event) => setAuditFiltersDraft((current) => ({ ...current, days: Number(event.target.value) }))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option></select></label>
+                  <label><span className="sr-only">Audit period</span><select value={auditFiltersDraft.days} onChange={(event) => setAuditFiltersDraft((current) => ({ ...current, days: Number(event.target.value) }))}><option value={0}>All time</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option></select></label>
                   <button type="button" className="wh-button secondary compact" onClick={downloadAuditLog} disabled={role === "IG auditor"}><Download size={14} /> Export log</button>
                 </form>
                 <article className="wh-panel wh-admin-panel wh-audit-panel">
@@ -2259,6 +2345,10 @@ export default function WardHandoverApp() {
       {selectedRecord && (
         <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRecord(null); }}>
           <section className="wh-record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+            <div className="wh-record-print-letterhead">
+              <span><strong>BARTS HEALTH</strong><small>NHS TRUST · WARD 3D</small></span>
+              <small>CONFIDENTIAL CLINICAL HANDOVER</small>
+            </div>
             <div className="wh-panel-heading between">
               <div>
                 <p className="wh-eyebrow">WARD 3D · READ ONLY</p>

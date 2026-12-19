@@ -8,11 +8,16 @@ function getFilters(params) {
   const search = (params.get("search") || "").trim().slice(0, 120);
   const action = (params.get("action") || "All").trim();
   const userId = (params.get("user") || "All").trim();
-  const days = Math.min(Math.max(Number(params.get("days")) || 7, 1), 365);
+  const requestedDays = Number(params.get("days"));
+  const days = params.has("days") && Number.isFinite(requestedDays)
+    ? requestedDays === 0 ? 0 : Math.min(Math.max(requestedDays, 1), 365)
+    : 0;
   const page = Math.max(Number.parseInt(params.get("page") || "1", 10) || 1, 1);
-  const since = new Date();
-  since.setUTCHours(0, 0, 0, 0);
-  since.setUTCDate(since.getUTCDate() - (days - 1));
+  const since = days ? new Date() : null;
+  if (since) {
+    since.setUTCHours(0, 0, 0, 0);
+    since.setUTCDate(since.getUTCDate() - (days - 1));
+  }
   return { search, action, userId, days, page, since };
 }
 
@@ -32,7 +37,7 @@ async function getAuditData(filters, { paginate = true } = {}) {
     ...(matchedUsers.length ? [{ actorUserId: { in: matchedUsers.map((item) => item.id) } }] : []),
   ] : null;
   const where = {
-    createdAt: { gte: filters.since },
+    ...(filters.since ? { createdAt: { gte: filters.since } } : {}),
     ...(filters.action !== "All" ? { action: filters.action } : {}),
     ...(filters.userId !== "All" ? { actorUserId: filters.userId } : {}),
     ...(searchOr ? { OR: searchOr } : {}),
@@ -127,7 +132,7 @@ export async function POST(request) {
     const body = await request.json();
     if (body.export === true) {
       const filters = getFilters(new URLSearchParams({
-        days: String(body.days || 7),
+        days: String(body.days === undefined ? 0 : body.days),
         search: typeof body.search === "string" ? body.search : "",
         action: typeof body.filterAction === "string" ? body.filterAction : "All",
         user: typeof body.user === "string" ? body.user : "All",
