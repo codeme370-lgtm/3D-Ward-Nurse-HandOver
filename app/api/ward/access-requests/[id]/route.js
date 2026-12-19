@@ -21,6 +21,12 @@ export async function PATCH(request, { params }) {
     if (!accessRequest || accessRequest.status !== "PENDING") {
       return NextResponse.json({ error: "This access request is no longer pending." }, { status: 404 });
     }
+    if (
+      accessRequest.approverUserId
+      && (accessRequest.approverUserId !== user.id || user.wardRole !== "Super admin")
+    ) {
+      return NextResponse.json({ error: "Only the selected Super Admin can decide this access request." }, { status: 403 });
+    }
 
     if (body.decision === "DECLINE") {
       const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";

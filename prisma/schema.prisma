@@ -28,6 +28,7 @@ model WardAccessRequest {
   requestedRole           String
   ward                    String   @default("Ward 3D")
   approverName            String
+  approverUserId          String?
   passwordHash            String
   trainingCompleted       Boolean  @default(false)
   confidentialityAccepted Boolean  @default(false)
@@ -40,6 +41,7 @@ model WardAccessRequest {
   updatedAt               DateTime @updatedAt
 
   @@index([status, requestedAt])
+  @@index([status, approverUserId, requestedAt])
 }
 
 model SuperAdminRemovalRequest {

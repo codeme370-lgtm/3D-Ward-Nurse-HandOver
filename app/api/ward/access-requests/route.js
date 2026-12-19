@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hashPassword } from "@/lib/authHelpers";
 import prisma from "@/lib/prisma";
-import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { getWardUser, hasWardRole, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { isValidWardEmail } from "@/lib/wardEmail";
 
 const requestedRoles = ["Ward staff", "NIC", "Ward manager"];
@@ -13,8 +13,10 @@ export async function GET(request) {
       return NextResponse.json({ error: "Only an authorised ward manager, admin or super admin can review access requests." }, { status: user ? 403 : 401 });
     }
 
+    const requestAssignments = [{ approverUserId: user.id }];
+    requestAssignments.push({ approverUserId: null });
     const requests = await prisma.wardAccessRequest.findMany({
-      where: { status: "PENDING" },
+      where: { status: "PENDING", OR: requestAssignments },
       select: {
         id: true,
         name: true,
@@ -23,6 +25,7 @@ export async function GET(request) {
         requestedRole: true,
         ward: true,
         approverName: true,
+        approverUserId: true,
         status: true,
         requestedAt: true,
       },
@@ -43,10 +46,10 @@ export async function POST(request) {
     const staffNumber = typeof body.staffNumber === "string" ? body.staffNumber.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const requestedRole = typeof body.role === "string" ? body.role.trim() : "";
-    const approverName = typeof body.approverName === "string" ? body.approverName.trim() : "";
+    const approverUserId = typeof body.approverUserId === "string" ? body.approverUserId.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
 
-    if (!name || name.length > 120 || !staffNumber || staffNumber.length > 40 || !isValidWardEmail(email) || !approverName || approverName.length > 120) {
+    if (!name || name.length > 120 || !staffNumber || staffNumber.length > 40 || !isValidWardEmail(email) || !approverUserId) {
       return NextResponse.json({ error: "Enter a valid full name, staff number, email address and line manager." }, { status: 400 });
     }
     if (!requestedRoles.includes(requestedRole)) {
@@ -60,6 +63,14 @@ export async function POST(request) {
     }
     if (body.trainingCompleted !== true || body.confidentialityAccepted !== true) {
       return NextResponse.json({ error: "Complete the IG training and confidentiality confirmations before requesting access." }, { status: 400 });
+    }
+
+    const approver = await prisma.user.findUnique({
+      where: { id: approverUserId },
+      select: { id: true, name: true, role: true, accountStatus: true },
+    });
+    if (!approver || approver.accountStatus !== "ACTIVE" || normalizeWardRole(approver.role) !== "Super admin") {
+      return NextResponse.json({ error: "Select an active Super Admin to approve your request." }, { status: 400 });
     }
 
     const existingUser = await prisma.user.findFirst({
@@ -86,13 +97,24 @@ export async function POST(request) {
 
     const passwordHash = hashPassword(password);
     const accessRequest = await prisma.$transaction(async (transaction) => {
+      const currentApprover = await transaction.user.findUnique({
+        where: { id: approverUserId },
+        select: { id: true, name: true, role: true, accountStatus: true },
+      });
+      if (!currentApprover || currentApprover.accountStatus !== "ACTIVE" || normalizeWardRole(currentApprover.role) !== "Super admin") {
+        const error = new Error("The selected Super Admin is no longer available. Choose another approver.");
+        error.status = 409;
+        throw error;
+      }
+
       const requestData = {
         name,
         staffNumber,
         email,
         requestedRole,
         ward: "Ward 3D",
-        approverName,
+        approverName: currentApprover.name,
+        approverUserId: currentApprover.id,
         passwordHash,
         trainingCompleted: true,
         confidentialityAccepted: true,
@@ -131,7 +153,7 @@ export async function POST(request) {
           action: "Access requested",
           recordId: savedRequest.id,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
-          details: { requestedRole, ward: "Ward 3D" },
+          details: { requestedRole, ward: "Ward 3D", approverUserId: currentApprover.id },
         },
       });
       return savedRequest;
