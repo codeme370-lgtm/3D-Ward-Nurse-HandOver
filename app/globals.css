@@ -337,6 +337,50 @@
     text-decoration: underline;
 }
 
+.wh-password-reset-identity {
+    display: grid;
+    gap: 12px;
+}
+
+.wh-password-reset-identity .wh-auth-intro {
+    margin-bottom: 0;
+}
+
+.wh-password-reset-identity dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+}
+
+.wh-password-reset-identity dl > div {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+    border: 1px solid #d5def0;
+    border-radius: 7px;
+    background: #f7f9fd;
+    padding: 11px 12px;
+}
+
+.wh-password-reset-identity dt {
+    color: #7887a1;
+    font-size: 12px;
+}
+
+.wh-password-reset-identity dd {
+    min-width: 0;
+    margin: 0;
+    color: #263a63;
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.wh-password-reset-actions {
+    display: grid;
+    gap: 8px;
+}
+
 .wh-auth-submit {
     display: flex;
     width: 100%;

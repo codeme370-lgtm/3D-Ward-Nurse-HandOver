@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HeartPulse, ShieldCheck } from "lucide-react";
+import { HeartPulse } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 export default function SignInPage() {
@@ -83,10 +83,6 @@ export default function SignInPage() {
           <p className="wh-auth-kicker">WARD 3D · AUTHORISED STAFF</p>
           <h2 className="wh-auth-heading">Sign in</h2>
           <p className="wh-auth-intro">Use your account to open the Ward 3D handover.</p>
-          <button type="button" className="wh-auth-submit wh-sso-button" onClick={() => setError("Single sign-on has not been configured for this deployment. Sign in with your email address and password.")}>
-            <ShieldCheck size={17} /> Sign in with Trust account (single sign-on)
-          </button>
-          <div className="wh-auth-divider"><span>or sign in with email</span></div>
           <form className="wh-auth-fields" onSubmit={handleSubmit}>
             <label>Email address
               <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@nhs.net" required />
@@ -96,7 +92,7 @@ export default function SignInPage() {
             </label>
             <div className="wh-auth-options">
               <label className="wh-auth-checkbox wh-keep-signed"><input type="checkbox" /><span>Keep me signed in on this tablet <small>Not recommended on shared ward devices</small></span></label>
-              <button type="button" className="wh-auth-forgot" onClick={() => setError("Contact your ward administrator to reset your password.")}>Forgot password?</button>
+              <Link href="/forgot-password" className="wh-auth-forgot">Forgot password?</Link>
             </div>
             {error && <p role="alert" className="wh-auth-error">{error}</p>}
             <button type="submit" className="wh-auth-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
