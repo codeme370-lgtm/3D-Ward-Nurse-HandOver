@@ -173,12 +173,6 @@ export default function SuperAdminManagementPage() {
               <Icon size={18} /><span>{label}</span>
             </Link>
           ))}
-          <div className="wh-sidebar-bottom">
-            <div className="wh-dashboard-sidebar-user">
-              <span className="wh-sidebar-user-details"><strong>{user.name}</strong><small>Super admin</small></span>
-              <button className="wh-sidebar-signout" onClick={handleSignOut}>Sign out</button>
-            </div>
-          </div>
         </aside>
 
         <section className="wh-super-admin-content">

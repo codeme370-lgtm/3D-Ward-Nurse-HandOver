@@ -1594,16 +1594,11 @@ export default function WardHandoverApp() {
               </button>
             ))}
             <div className="wh-sidebar-bottom">
-              <div className="wh-dashboard-sidebar-user">
-                <span className="wh-sidebar-avatar" aria-hidden="true">{user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "W3"}</span>
-                <span className="wh-sidebar-user-details"><strong>{user.name}</strong><small>{role}</small></span>
-                <button className="wh-sidebar-back" onClick={() => {
-                  setMenuOpen(false);
-                  if (role === "Super admin") router.push("/super-admin");
-                  else setScreen("cover");
-                }}><ArrowLeft size={18} /><span>{role === "Super admin" ? "Super Admin home" : "Back to handover form"}</span></button>
-                <button className="wh-sidebar-signout" onClick={signOutUser}>Sign out</button>
-              </div>
+              <button className="wh-sidebar-back" onClick={() => {
+                setMenuOpen(false);
+                if (role === "Super admin") router.push("/super-admin");
+                else setScreen("cover");
+              }}><ArrowLeft size={18} /><span>{role === "Super admin" ? "Super Admin home" : "Back to handover form"}</span></button>
             </div>
           </aside>
         )}
