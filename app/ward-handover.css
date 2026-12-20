@@ -1998,6 +1998,40 @@
   }
 }
 
+.wh-specialist-medication:not([hidden]) {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.wh-specialist-medication > .wh-panel-heading {
+  grid-column: 1 / -1;
+}
+
+.wh-specialist-medication > .wh-structured-leading-visual {
+  display: flex;
+  grid-column: 1;
+  grid-row: 2;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 4px;
+}
+
+.wh-specialist-medication > .wh-structured-leading-visual svg {
+  display: block;
+  width: 74px;
+  max-width: 100%;
+  height: 96px;
+}
+
+.wh-specialist-medication > .wh-structured-fields {
+  grid-column: 2;
+  grid-row: 2;
+  align-content: center;
+  padding: 4px 8px 4px 3px;
+}
+
 .wh-specialist-medication .wh-structured-field:first-child {
   flex-wrap: wrap;
 }

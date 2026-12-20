@@ -693,10 +693,11 @@ function TextAreaField({ label, value, onChange, disabled, placeholder, rows = 3
   );
 }
 
-function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, tone = "blue", className = "", hidden = false }) {
+function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, tone = "blue", className = "", hidden = false, leadingVisual = null }) {
   return (
     <article className={`wh-panel wh-reference-panel ${className}`} hidden={hidden}>
       <div className="wh-panel-heading"><span className={`wh-heading-icon ${tone}`}>{typeof Icon === "string" ? <WardClinicalIcon name={Icon} size={18} /> : <Icon size={18} />}</span><div><h2>{title}</h2><p>{caption}</p></div></div>
+      {leadingVisual && <div className="wh-structured-leading-visual" aria-hidden="true">{leadingVisual}</div>}
       <div className="wh-structured-fields">
         {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
           <div className="wh-structured-field" key={field.key}>
@@ -2058,7 +2059,32 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <StructuredPanel className="wh-specialist-labs" title="Labs & Infusion" caption="Bloods, products and infusions." icon="blood" fields={[{ key: "preOpBlood", label: "Pre-Op Blood" }, { key: "postOpBlood", label: "Post-Op Blood" }, { key: "generalBlood", label: "General Blood" }, { key: "bloodProduct", label: "Blood Product" }, { key: "ivInfusion", label: "IV Infusion" }]} values={form.labDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("labDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Labs & Infusion")} />
-                  <StructuredPanel className="wh-specialist-medication" title="Medications & Discharges" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & Discharges")} />
+                  <StructuredPanel className="wh-specialist-medication" title="Medications & Discharges" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & Discharges")} leadingVisual={
+                    <svg viewBox="0 0 100 120" role="img" aria-label="Medicine bottle and capsule">
+                      <defs>
+                        <linearGradient id="medicineBottle" x1="0" x2="1" y1="0" y2="0">
+                          <stop offset="0" stopColor="#713512" />
+                          <stop offset=".25" stopColor="#bd6525" />
+                          <stop offset=".58" stopColor="#e9a34b" />
+                          <stop offset="1" stopColor="#8c4218" />
+                        </linearGradient>
+                        <linearGradient id="medicinePill" x1="0" x2="1" y1="0" y2="1">
+                          <stop offset="0" stopColor="#ffe66c" />
+                          <stop offset="1" stopColor="#dfa91d" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M31 34h39v9c0 4 2 7 6 10 5 4 8 10 8 17v31c0 7-5 12-12 12H28c-7 0-12-5-12-12V70c0-7 3-13 8-17 5-4 7-7 7-12z" fill="url(#medicineBottle)" stroke="#542b1b" strokeWidth="2.5" />
+                      <path d="M28 52c10 5 35 5 48 0" fill="none" stroke="#f4ba67" strokeWidth="2" opacity=".8" />
+                      <path d="M26 17c0-4 3-7 7-7h34c4 0 7 3 7 7v18H26z" fill="#f3f4f2" stroke="#898b89" strokeWidth="2" />
+                      <path d="M30 12v20m5-21v21m5-21v21m5-21v21m5-21v21m5-21v21m5-21v21m5-21v21m5-20v20" stroke="#b8bab8" strokeWidth="1.5" />
+                      <g transform="translate(50 83) rotate(24 19 8.5)">
+                        <rect width="38" height="17" rx="8.5" fill="url(#medicinePill)" stroke="#9c7d39" strokeWidth="1.5" />
+                        <path d="M19 0h10.5a8.5 8.5 0 0 1 0 17H19z" fill="#e9573f" />
+                        <path d="M19 1v15" stroke="#d4aa32" strokeWidth="1.5" />
+                        <path d="M4 3c3-2 7-2 10 0" fill="none" stroke="#fff4c0" strokeWidth="1.5" />
+                      </g>
+                    </svg>
+                  } />
                   <StructuredPanel className="wh-specialist-governance" title="Governance & Safety" caption="Record references, not confidential incident details." icon="safeguarding" fields={[{ key: "complaint", label: "Complaint" }, { key: "incidentReport", label: "Incident Report" }, { key: "datixReference", label: "Datix Ref No" }, { key: "idhPoc", label: "IDH & POC" }]} values={form.governanceDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("governanceDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
                   <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} />
                   <article className="wh-panel wh-reference-panel wh-specialist-instructions" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
