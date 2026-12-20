@@ -693,6 +693,25 @@ function TextAreaField({ label, value, onChange, disabled, placeholder, rows = 3
   );
 }
 
+function CheckboxChoices({ label, value, options, disabled, onChange }) {
+  return (
+    <span className="wh-inline-checks wh-choice-checkboxes">
+      {options.map((option) => (
+        <label key={option}>
+          <input
+            type="checkbox"
+            aria-label={`${label}: ${option}`}
+            checked={value === option}
+            onChange={(event) => onChange(event.target.checked ? option : "")}
+            disabled={disabled}
+          />
+          {option}
+        </label>
+      ))}
+    </span>
+  );
+}
+
 function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, tone = "blue", className = "", hidden = false, leadingVisual = null }) {
   return (
     <article className={`wh-panel wh-reference-panel ${className}`} hidden={hidden}>
@@ -702,7 +721,9 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
         {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
           <div className="wh-structured-field" key={field.key}>
             <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}</span>
-            {field.multiple ? (
+            {field.checkboxOptions ? (
+              <CheckboxChoices label={field.label} value={values[field.key] || ""} options={field.options} disabled={disabled} onChange={(value) => onChange(field.key, value)} />
+            ) : field.multiple ? (
               <span className={`wh-inline-checks ${field.vertical ? "vertical" : ""}`}>
                 {field.options.map((option) => {
                   const selected = (values[field.key] || "").split(", ").includes(option);
@@ -1921,24 +1942,22 @@ export default function WardHandoverApp() {
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div></div>
                     <StructuredFields fields={[{ key: "appointments", label: "Internal appointment" }, { key: "externalAppointments", label: "External appointment" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} />
                     <div className="wh-structured-fields">
-                      <label className="wh-structured-field">
+                      <div className="wh-structured-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="transport" size={16} />Transport required</span>
-                        <select aria-label="Transport required" value={form.transport} onChange={(event) => {
-                          const value = event.target.value;
+                        <CheckboxChoices label="Transport required" value={form.transport} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
                           setForm((current) => ({ ...current, transport: value, ...(value === "No" ? { transportName: "", transportReference: "" } : {}) }));
-                        }} disabled={!canEditForm}><option value="">Select</option><option>Yes</option><option>No</option></select>
-                      </label>
+                        }} />
+                      </div>
                       {form.transport === "Yes" && <>
                         <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport name</span><input aria-label="Transport name" value={form.transportName} onChange={(event) => updateForm("transportName", event.target.value)} disabled={!canEditForm} placeholder="Enter transport name" /></label>
                         <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference</span><input aria-label="Transport reference" value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>
                       </>}
-                      <label className="wh-structured-field">
+                      <div className="wh-structured-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="escort" size={16} />Escorts required</span>
-                        <select aria-label="Escorts required" value={form.escorts} onChange={(event) => {
-                          const value = event.target.value;
+                        <CheckboxChoices label="Escorts required" value={form.escorts} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
                           setForm((current) => ({ ...current, escorts: value, ...(value === "No" ? { escortCategories: [] } : {}) }));
-                        }} disabled={!canEditForm}><option value="">Select</option><option>Yes</option><option>No</option></select>
-                      </label>
+                        }} />
+                      </div>
                       {form.escorts === "Yes" && <div className="wh-structured-field wh-escort-categories">
                         <span className="wh-clinical-field-label">Escort categories</span>
                         {escortCategories.length ? <span className="wh-inline-checks vertical">
@@ -2009,7 +2028,7 @@ export default function WardHandoverApp() {
             {screen === "specialist" && (!isAdmin || role === "All access") && (
               <section className="wh-reference-form wh-specialist-page">
                 <div className="wh-form-grid two-col wh-specialist-grid">
-                  <StructuredPanel className="wh-specialist-surgery" title="Pre & Post Surgery" caption="Use bed numbers, not patient names." icon="clinical" fields={[{ key: "nbm", label: "NBM" }, { key: "imaging", label: "Imaging" }, { key: "emergencyTheatre", label: "Awaiting Theatre" }, { key: "tci", label: "TCI (Day before Surgery)", options: ["Yes", "No"] }, { key: "tciName", label: "Name", showIf: { key: "tci", value: "Yes" } }, { key: "tciMrn", label: "MRN", showIf: { key: "tci", value: "Yes" } }]} values={form.surgicalDetails} disabled={!canEditForm} onChange={(key, value) => {
+                  <StructuredPanel className="wh-specialist-surgery" title="Pre & Post Surgery" caption="Use bed numbers, not patient names." icon="clinical" fields={[{ key: "nbm", label: "NBM" }, { key: "imaging", label: "Imaging" }, { key: "emergencyTheatre", label: "Awaiting Theatre" }, { key: "tci", label: "TCI (Day before Surgery)", options: ["Yes", "No"], checkboxOptions: true }, { key: "tciName", label: "Name", showIf: { key: "tci", value: "Yes" } }, { key: "tciMrn", label: "MRN", showIf: { key: "tci", value: "Yes" } }]} values={form.surgicalDetails} disabled={!canEditForm} onChange={(key, value) => {
                     updateNestedForm("surgicalDetails", key, value);
                     if (key === "tci" && value === "No") {
                       updateNestedForm("surgicalDetails", "tciName", "");
