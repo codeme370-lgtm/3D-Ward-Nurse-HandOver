@@ -1098,6 +1098,11 @@
   gap: 8px;
 }
 
+.wh-inline-checks.vertical {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
 .wh-inline-checks label {
   display: inline-flex;
   align-items: center;
