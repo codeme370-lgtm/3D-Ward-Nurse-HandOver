@@ -2149,7 +2149,22 @@ export default function WardHandoverApp() {
                       </div>
                     </div>
                   </article>
-                  <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} />
+                  <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} leadingVisual={
+                    <svg viewBox="0 0 120 80" aria-hidden="true">
+                      <path d="M13 29h63v34H13z" fill="#f8fafc" stroke="#64758a" strokeWidth="2.5" strokeLinejoin="round" />
+                      <path d="M76 37h18l14 14v12H76z" fill="#f8fafc" stroke="#64758a" strokeWidth="2.5" strokeLinejoin="round" />
+                      <path d="M80 40h12l10 11H80z" fill="#83c5e8" stroke="#64758a" strokeWidth="1.5" strokeLinejoin="round" />
+                      <path d="M16 50h58v9H16z" fill="#d9424a" />
+                      <path d="M41 34h10v7h7v10h-7v7H41v-7h-7V41h7z" fill="#d9424a" />
+                      <path d="M18 25h10v4H18z" fill="#e1e7ef" stroke="#64758a" strokeWidth="1.5" />
+                      <path d="M27 21h16v6H27z" fill="#e74a50" stroke="#64758a" strokeWidth="1.5" />
+                      <circle cx="34" cy="64" r="9" fill="#374151" />
+                      <circle cx="34" cy="64" r="4" fill="#dce3eb" />
+                      <circle cx="91" cy="64" r="9" fill="#374151" />
+                      <circle cx="91" cy="64" r="4" fill="#dce3eb" />
+                      <path d="M9 29h5v34H9c-3 0-5-2-5-5V35c0-3 2-6 5-6z" fill="#e6edf5" stroke="#64758a" strokeWidth="2" />
+                    </svg>
+                  } />
                   <article className="wh-panel wh-reference-panel wh-specialist-vascular" hidden={!isFormSectionEnabled("Vascular Access")}>
                     <div className="wh-vascular-banner">VASCULAR ACCESS</div>
                     <div className="wh-vascular-body">
