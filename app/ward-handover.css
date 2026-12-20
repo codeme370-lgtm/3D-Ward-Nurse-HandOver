@@ -1143,6 +1143,10 @@
 .wh-briefing-news { grid-area: news; }
 .wh-briefing-equipment { grid-area: equipment; }
 .wh-briefing-appointments { grid-area: appointments; }
+.wh-briefing-appointments .wh-choice-checkboxes {
+  margin-left: 18px;
+}
+
 .wh-briefing-mobility { grid-area: mobility; }
 .wh-briefing-concerns { grid-area: concerns; }
 .wh-briefing-instructions { grid-area: instructions; }
@@ -7237,4 +7241,205 @@ body > .wh-auth-loading {
   .wh-ward-admin-app > .wh-topbar .wh-user-chip {
     max-width: 120px;
   }
+}
+
+.wh-ward-admin-app .wh-dashboard-workspace .wh-sidebar-heading,
+.wh-super-admin-page .wh-super-admin-sidebar .wh-sidebar-heading {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-dashboard-workspace .wh-side-link,
+.wh-super-admin-page .wh-super-admin-sidebar .wh-side-link {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-brand small,
+.wh-super-admin-page .wh-dashboard-brand small,
+.wh-ward-admin-app .wh-dashboard-sidebar-user > small {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-dashboard-sidebar-user > strong {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-header h1,
+.wh-super-admin-page .wh-dashboard-header h1 {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.wh-ward-admin-app .wh-dashboard-header p,
+.wh-super-admin-page .wh-dashboard-header p {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-admin-panel-heading > strong,
+.wh-super-admin-page .wh-admin-panel-heading > strong {
+  font-size: 15px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.wh-ward-admin-app .wh-admin-panel-heading > span,
+.wh-super-admin-page .wh-admin-panel-heading > span {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-panel-title {
+  font-size: 15px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.wh-ward-admin-app .wh-dashboard-panel-title small {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-dashboard-metric > span,
+.wh-ward-admin-app .wh-report-summary-card > span {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-metric > small,
+.wh-ward-admin-app .wh-report-summary-card > small {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-dashboard-table,
+.wh-ward-admin-app .wh-table,
+.wh-super-admin-page .wh-table {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-table th,
+.wh-ward-admin-app .wh-table th,
+.wh-super-admin-page .wh-table th {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-table td,
+.wh-ward-admin-app .wh-table td,
+.wh-super-admin-page .wh-table td {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-table td small,
+.wh-ward-admin-app .wh-table-sub,
+.wh-super-admin-page .wh-table-sub {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-dashboard-table td strong,
+.wh-ward-admin-app .wh-table td strong,
+.wh-super-admin-page .wh-table td strong {
+  font-size: 15px;
+}
+
+.wh-ward-admin-app .wh-dashboard-status,
+.wh-ward-admin-app .wh-flag-pill,
+.wh-ward-admin-app .wh-needs-tag,
+.wh-ward-admin-app .wh-record-state,
+.wh-ward-admin-app .wh-role-pill,
+.wh-super-admin-page .wh-record-state,
+.wh-super-admin-page .wh-role-pill {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-completion-day > strong,
+.wh-ward-admin-app .wh-report-bar > span,
+.wh-ward-admin-app .wh-report-bar > small,
+.wh-ward-admin-app .wh-report-week-column > strong,
+.wh-ward-admin-app .wh-report-week-column > small {
+  font-size: 12px;
+}
+
+.wh-ward-admin-app .wh-needs-row,
+.wh-ward-admin-app .wh-concern-report > div {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-dashboard-empty,
+.wh-ward-admin-app .wh-empty,
+.wh-super-admin-page .wh-empty,
+.wh-ward-admin-app .wh-results,
+.wh-ward-admin-app .wh-privacy-caption {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-field > span,
+.wh-super-admin-page .wh-field > span {
+  font-size: 15px;
+}
+
+.wh-ward-admin-app .wh-field input,
+.wh-ward-admin-app .wh-field select,
+.wh-ward-admin-app .wh-field textarea,
+.wh-ward-admin-app .wh-toolbar input,
+.wh-ward-admin-app .wh-report-filters select,
+.wh-super-admin-page .wh-field input,
+.wh-super-admin-page .wh-field select,
+.wh-super-admin-page .wh-field textarea {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app input:not([type="checkbox"]),
+.wh-ward-admin-app select,
+.wh-ward-admin-app textarea,
+.wh-super-admin-page input:not([type="checkbox"]),
+.wh-super-admin-page select,
+.wh-super-admin-page textarea {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-button,
+.wh-super-admin-page .wh-button,
+.wh-ward-admin-app .wh-user-actions button,
+.wh-ward-admin-app .wh-record-actions button,
+.wh-ward-admin-app .wh-outline-mini,
+.wh-super-admin-page .wh-user-actions button {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-record-pagination,
+.wh-ward-admin-app .wh-record-pagination button {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-config-concern-name,
+.wh-ward-admin-app .wh-config-section-row,
+.wh-ward-admin-app .wh-config-list-item,
+.wh-ward-admin-app .wh-config-list-item > strong,
+.wh-ward-admin-app .wh-report-category-row,
+.wh-ward-admin-app .wh-report-category-row > strong,
+.wh-ward-admin-app .wh-report-category-row > b,
+.wh-ward-admin-app .wh-security-setting-row > span strong,
+.wh-ward-admin-app .wh-compliance-card .wh-compliance-row {
+  font-size: 15px;
+}
+
+.wh-ward-admin-app .wh-config-note,
+.wh-ward-admin-app .wh-version-list > div,
+.wh-ward-admin-app .wh-report-filters > span:first-child,
+.wh-ward-admin-app .wh-report-summary-card > span,
+.wh-ward-admin-app .wh-audit-note,
+.wh-ward-admin-app .wh-security-status,
+.wh-ward-admin-app .wh-retention-callout,
+.wh-ward-admin-app .wh-deletion-info,
+.wh-ward-admin-app .wh-compliance-row {
+  font-size: 14px;
+}
+
+.wh-ward-admin-app .wh-config-chips > button,
+.wh-ward-admin-app .wh-config-chips > span,
+.wh-ward-admin-app .wh-version-list > div small,
+.wh-ward-admin-app .wh-security-setting-row > span small,
+.wh-ward-admin-app .wh-security-setting-row > select,
+.wh-ward-admin-app .wh-policy-status,
+.wh-ward-admin-app .wh-retention-summary-card > span,
+.wh-ward-admin-app .wh-retention-summary-card > small,
+.wh-ward-admin-app .wh-security-status small,
+.wh-ward-admin-app .wh-retention-callout small,
+.wh-ward-admin-app .wh-audit-action {
+  font-size: 12px;
 }
