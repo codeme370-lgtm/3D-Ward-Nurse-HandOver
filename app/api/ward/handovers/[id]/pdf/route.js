@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
-import { buildHandoverPdf } from "@/lib/wardPdf";
+import { buildHandoverPdf, HANDOVER_PDF_LAYOUT_MARKER } from "@/lib/wardPdf";
 
 export async function GET(request, { params }) {
   try {
@@ -18,7 +18,7 @@ export async function GET(request, { params }) {
 
     let pdfData = record.pdfData;
     const hasCurrentLayout = pdfData
-      && Buffer.from(pdfData).includes(Buffer.from("%WARD3D-HANDOVER-V2"));
+      && Buffer.from(pdfData).includes(Buffer.from(HANDOVER_PDF_LAYOUT_MARKER));
     if (!hasCurrentLayout) {
       pdfData = buildHandoverPdf(record);
       await prisma.wardHandover.update({

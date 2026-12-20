@@ -69,6 +69,9 @@ export async function PATCH(request, { params }) {
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
+    if (record.nurseInChargeId !== user.id && user.wardRole !== "All access") {
+      return NextResponse.json({ error: "You can only edit a handover that you started." }, { status: 403 });
+    }
     if (record.status !== "IN_PROGRESS") {
       return NextResponse.json({ error: "Signed-off handovers are locked and cannot be edited." }, { status: 409 });
     }
@@ -217,7 +220,7 @@ export async function POST(request, { params }) {
         outgoingNicName: user.name,
         incomingNicName: incoming.name,
       },
-      message: "Handover signed off and locked. The selected incoming nurse can sign in and start a new briefing.",
+      message: "Handover signed off and locked. Authorized nurses can start their own handovers for the same date and shift.",
     });
   } catch (error) {
     console.error("Unable to sign off Ward 3D handover:", error);

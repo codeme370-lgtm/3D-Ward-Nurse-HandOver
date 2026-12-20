@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
-import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
+import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
+import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
 const shifts = ["Early", "Late", "Night", "Day shift", "Night shift"];
@@ -63,6 +63,7 @@ export async function GET(request) {
           } : {}),
           ...(search.get("shift") && search.get("shift") !== "All" ? { shift: search.get("shift") } : {}),
           ...(search.get("status") && search.get("status") !== "All" ? { status: search.get("status") } : {}),
+          ...(!id && date && hasWardRole(user, ["NIC", "Ward staff"]) ? { nurseInChargeId: user.id } : {}),
           ...(searchText ? {
             OR: [
               { id: { contains: searchText, mode: "insensitive" } },
@@ -147,38 +148,36 @@ export async function POST(request) {
     }
 
     const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM);
-    const initialPayload = { date: body.date, shift, nic: user.name };
+    const initialPayload = {
+      date: body.date,
+      shift,
+      nic: user.name,
+      vascularDetails: { cvc: "", picc: "", note: "" },
+    };
 
     const result = await prisma.$transaction(async (transaction) => {
-      const latest = await transaction.wardHandover.findFirst({
-        where: { handoverDate, shift },
+      const current = await transaction.wardHandover.findFirst({
+        where: { handoverDate, shift, nurseInChargeId: user.id, status: "IN_PROGRESS" },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
-      if (latest?.status === "IN_PROGRESS") {
-        if (latest.nurseInChargeId === user.id) {
-          await transaction.wardAuditEvent.create({
-            data: {
-              actorUserId: user.id,
-              actorEmail: user.email,
-              action: "Opened",
-              recordId: latest.id,
-              device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
-            },
-          });
-          return { record: latest, resumed: true };
-        }
-        return { notSelectedRecipient: true };
+      if (current) {
+        await transaction.wardAuditEvent.create({
+          data: {
+            actorUserId: user.id,
+            actorEmail: user.email,
+            action: "Opened",
+            recordId: current.id,
+            device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+          },
+        });
+        return { record: current, resumed: true };
       }
-      if (latest && (latest.status !== "SIGNED_OFF" || latest.incomingNicId !== user.id)) {
-        return { notSelectedRecipient: true };
-      }
-
       const created = await transaction.wardHandover.create({
         data: {
           handoverDate,
           shift,
           nurseInChargeId: user.id,
-          payload: { ...initialPayload, formConfigSnapshot: formConfig.value },
+          payload: { ...initialPayload, formConfigSnapshot: ensureWardFormSection(formConfig.value, "Vascular Access") },
           formVersion: String(formConfig.version),
         },
         select: {
@@ -202,20 +201,8 @@ export async function POST(request) {
         },
       });
       return { record: created, resumed: false };
-    }, { isolationLevel: "Serializable" });
-    if (result.notSelectedRecipient) {
-      return NextResponse.json({ error: "You are not the selected incoming nurse for the latest handover. Sign in with the selected account." }, { status: 403 });
-    }
-    let nurseInChargeRole = user.wardRole;
-    if (result.record.nurseInChargeId !== user.id) {
-      const owner = await prisma.user.findUnique({
-        where: { id: result.record.nurseInChargeId },
-        select: { role: true, staffRole: true },
-      });
-      nurseInChargeRole = normalizeWardRole(owner?.staffRole) || normalizeWardRole(owner?.role);
-    } else {
-      nurseInChargeRole = getWardOperationalRole(user);
-    }
+    });
+    const nurseInChargeRole = getWardOperationalRole(user);
     return NextResponse.json(
       { record: { ...result.record, nurseInChargeRole }, resumed: result.resumed },
       { status: result.resumed ? 200 : 201 },
@@ -227,7 +214,7 @@ export async function POST(request) {
       }, { status: 409 });
     }
     if (error?.code === "P2034") {
-      return NextResponse.json({ error: "Another nurse initiated this handover first. You are not the selected incoming nurse." }, { status: 403 });
+      return NextResponse.json({ error: "This handover was started at the same time in another session. Retry the request." }, { status: 409 });
     }
     console.error("Unable to start Ward 3D handover:", error);
     return NextResponse.json({ error: "Unable to start a new handover." }, { status: 500 });

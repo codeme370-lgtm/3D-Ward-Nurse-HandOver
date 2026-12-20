@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
+import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
 
 export async function GET(request) {
@@ -26,10 +26,11 @@ export async function GET(request) {
       : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
     await writeWardAudit({ user, request, action: "Viewed form configuration" });
+    const form = ensureWardFormSection(config.value, "Vascular Access");
     return NextResponse.json({
-      form: config.value,
+      form,
       version: config.version,
-      draft: draft?.value || null,
+      draft: draft?.value ? ensureWardFormSection(draft.value, "Vascular Access") : null,
       draftUpdatedAt: draft?.updatedAt || null,
       history: historyEvents.map((event) => ({
         id: event.id,
@@ -56,7 +57,7 @@ export async function PATCH(request) {
       await writeWardAudit({ user, request, action: "Form draft discarded" });
       return NextResponse.json({ draft: null, message: "Saved draft discarded." });
     }
-    const form = body.form;
+    const form = ensureWardFormSection(body.form, "Vascular Access");
     if (!form || !Array.isArray(form.concerns) || !Array.isArray(form.sections) || !Array.isArray(form.shifts)) {
       return NextResponse.json({ error: "Form settings require concerns, sections and shifts." }, { status: 400 });
     }

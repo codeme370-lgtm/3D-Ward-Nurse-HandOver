@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import WardAppFooter from "./WardAppFooter";
 import WardClinicalIcon, { getWardConcernIconName, getWardFieldIconName } from "./WardClinicalIcon";
+import { ensureWardFormSection } from "@/lib/wardDefaults";
 import {
   Activity,
   AlertTriangle,
@@ -342,11 +343,12 @@ const initialFormConfig = {
 };
 
 function withCardiacArrestConcern(config) {
+  const configWithVascularAccess = ensureWardFormSection(config, "Vascular Access");
   const concerns = Array.isArray(config?.concerns) ? config.concerns : [];
-  if (concerns.some((item) => item.label?.trim().toLowerCase() === "cardiac arrest")) return config;
+  if (concerns.some((item) => item.label?.trim().toLowerCase() === "cardiac arrest")) return configWithVascularAccess;
   const dnarIndex = concerns.findIndex((item) => item.label?.trim().toLowerCase() === "dnar");
   return {
-    ...config,
+    ...configWithVascularAccess,
     concerns: [
       ...concerns.slice(0, dnarIndex + 1),
       { id: "concern-cardiac-arrest", label: "Cardiac Arrest", enabled: true },
@@ -812,6 +814,8 @@ export default function WardHandoverApp() {
   const autoSaveTimer = useRef(null);
   const autoSaveQueue = useRef(Promise.resolve());
   const handoverLoadVersion = useRef(0);
+  const startingHandover = useRef(false);
+  const currentFormOwnerId = useRef(user?.id);
   const inactivityAudioContext = useRef(null);
 
   const isAdmin = ["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role);
@@ -1044,13 +1048,17 @@ export default function WardHandoverApp() {
       notify("Only an authorised NIC, Ward staff, or All access account can start a handover.");
       return;
     }
-    handoverLoadVersion.current += 1;
+    if (startingHandover.current) return;
+    startingHandover.current = true;
+    const formOwnerId = user?.id;
+    const loadVersion = ++handoverLoadVersion.current;
     try {
       const date = getLocalDate();
       const data = await wardApi("/api/ward/handovers", {
         method: "POST",
         body: JSON.stringify({ date, shift: form.shift }),
       });
+      if (loadVersion !== handoverLoadVersion.current || currentFormOwnerId.current !== formOwnerId) return;
       setActiveRecord(data.record);
       setForm(data.resumed
         ? { ...initialForm, ...data.record.payload, date, shift: data.record.shift, nic: user.name }
@@ -1058,7 +1066,9 @@ export default function WardHandoverApp() {
       setScreen("briefing");
       notify(data.resumed ? "Resuming your in-progress handover." : "New handover started. Changes save as you go.");
     } catch (error) {
-      notify(error.message);
+      if (loadVersion === handoverLoadVersion.current && currentFormOwnerId.current === formOwnerId) notify(error.message);
+    } finally {
+      if (currentFormOwnerId.current === formOwnerId) startingHandover.current = false;
     }
   }
 
@@ -1124,7 +1134,7 @@ export default function WardHandoverApp() {
     if (record) {
       setForm({ ...initialForm, ...record.payload, date, shift: record.shift, nic: record.payload?.nic || record.nurseInChargeName || user.name });
     } else {
-      setForm((current) => ({ ...current, date, nic: user.name }));
+      setForm({ ...initialForm, date, shift, nic: user.name });
     }
   }
 
@@ -1264,12 +1274,19 @@ export default function WardHandoverApp() {
     }
   }
 
-  const canEditForm = ["NIC", "Ward staff", "All access"].includes(role) && Boolean(activeRecord) && !isLocked;
-  const canSignOffHandover = canEditForm && (
-    role === "All access"
-    || (["NIC", "Ward staff"].includes(role) && activeRecord.nurseInChargeId === user?.id)
-    || (role === "NIC" && activeRecord.nurseInChargeRole === "Ward staff")
-  );
+  const ownsActiveHandover = activeRecord?.nurseInChargeId === user?.id;
+  const canEditForm = ["NIC", "Ward staff", "All access"].includes(role)
+    && Boolean(activeRecord)
+    && !isLocked
+    && (role === "All access" || ownsActiveHandover);
+  const canSignOffHandover = ["NIC", "Ward staff", "All access"].includes(role)
+    && Boolean(activeRecord)
+    && !isLocked
+    && (
+      role === "All access"
+      || ownsActiveHandover
+      || (role === "NIC" && activeRecord.nurseInChargeRole === "Ward staff")
+    );
 
   useEffect(() => {
     if (authLoading) return;
@@ -1304,6 +1321,16 @@ export default function WardHandoverApp() {
     if (!routeScreen || activeScreens.some(({ id }) => id === routeScreen)) return;
     setScreen(adminHomeScreen || "cover");
   }, [authLoading, user?.id, pathname, role, activeScreens, adminHomeScreen, isSuperAdminAccount, superAdminWorkspace]);
+
+  useEffect(() => {
+    if (currentFormOwnerId.current === user?.id) return;
+    currentFormOwnerId.current = user?.id;
+    handoverLoadVersion.current += 1;
+    startingHandover.current = false;
+    window.clearTimeout(autoSaveTimer.current);
+    setActiveRecord(null);
+    setForm({ ...initialForm });
+  }, [user?.id]);
 
   useEffect(() => {
     if (authLoading || !user || role === "IG auditor") return undefined;
@@ -1847,12 +1874,47 @@ export default function WardHandoverApp() {
                     <div className="wh-news-entry"><span className="wh-news-warning-icon" role="img" aria-label="Warning"><span>!</span></span><TextAreaField label="Bed number, NEWS score and action" value={form.news} onChange={(e) => updateForm("news", e.target.value)} disabled={!canEditForm} placeholder="e.g. Bed 12 · NEWS 5 · Medical review requested" /></div>
                   </article>
                   <article className="wh-panel wh-briefing-equipment" hidden={!isFormSectionEnabled("Equipment & Safety Checks")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon amber"><WardClinicalIcon name="trolley" size={18} /></span><div><h2>Equipment &amp; safety checks</h2><p>Resuscitation trolley and other equipment.</p></div></div>
-                    <div className="wh-equipment-fields">
-                      <label><WardClinicalIcon name="trolley" size={16} /> Resuscitation trolley used<select value={form.equipmentUsed} onChange={(event) => updateForm("equipmentUsed", event.target.value)} disabled={!canEditForm}><option value="">Select</option><option>Yes</option><option>No</option></select></label>
-                      <label><WardClinicalIcon name="trolley" size={16} /> Checked &amp; sealed<select value={form.equipmentChecked} onChange={(event) => updateForm("equipmentChecked", event.target.value)} disabled={!canEditForm}><option value="">Select</option><option>Yes</option><option>No</option><option>N/A</option></select></label>
+                    <div className="wh-equipment-banner">EQUIPMENT &amp; SAFETY CHECKS</div>
+                    <div className="wh-equipment-body">
+                      <div className="wh-equipment-illustration" role="img" aria-label="Resuscitation trolley">
+                        <svg viewBox="0 0 110 110" aria-hidden="true">
+                          <path d="M22 96h68M29 91l-4 9m59-9 5 9" fill="none" stroke="#26364a" strokeWidth="3" strokeLinecap="round" />
+                          <circle cx="25" cy="101" r="5" fill="#26364a" /><circle cx="89" cy="101" r="5" fill="#26364a" />
+                          <path d="M22 43h65l-5 48H30z" fill="#eaf0f5" stroke="#26364a" strokeWidth="3" strokeLinejoin="round" />
+                          <path d="M32 46v42m47-42v42" stroke="#26364a" strokeWidth="3" />
+                          <rect x="36" y="52" width="40" height="13" rx="2" fill="#cf2637" stroke="#26364a" strokeWidth="2" />
+                          <rect x="36" y="68" width="40" height="13" rx="2" fill="#d93642" stroke="#26364a" strokeWidth="2" />
+                          <path d="M47 58h18m-18 16h18" stroke="#f8f8f8" strokeWidth="2" strokeLinecap="round" />
+                          <rect x="29" y="10" width="42" height="28" rx="3" fill="#26364a" />
+                          <rect x="33" y="14" width="34" height="19" rx="2" fill="#78d3d0" />
+                          <path d="M37 24h6l3-6 5 12 4-7h9" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          <path d="M26 39h52M18 45h11m55-8 9 3" fill="none" stroke="#26364a" strokeWidth="3" strokeLinecap="round" />
+                          <rect x="14" y="48" width="15" height="31" rx="2" fill="#f4f6f8" stroke="#26364a" strokeWidth="2" />
+                          <rect x="16" y="52" width="11" height="8" fill="#2483bc" />
+                          <rect x="16" y="64" width="11" height="11" fill="#cf2637" />
+                          <path d="M19 68h5m-5 4h5" stroke="#fff" strokeWidth="1.5" />
+                        </svg>
+                      </div>
+                      <div className="wh-equipment-content">
+                        <div className="wh-equipment-fields" role="group" aria-label="Resuscitation trolley used">
+                          <strong>Resuscitation Trolley – Used:</strong>
+                          <div className="wh-equipment-options">
+                            <label><input type="checkbox" aria-label="Resuscitation trolley used: Yes" checked={form.equipmentUsed === "Yes"} onChange={(event) => updateForm("equipmentUsed", event.target.checked ? "Yes" : "")} disabled={!canEditForm} />Yes</label>
+                            <label><input type="checkbox" aria-label="Resuscitation trolley used: No" checked={form.equipmentUsed === "No"} onChange={(event) => updateForm("equipmentUsed", event.target.checked ? "No" : "")} disabled={!canEditForm} />No</label>
+                          </div>
+                        </div>
+                        <div className="wh-equipment-fields" role="group" aria-label="Resuscitation trolley checked and sealed">
+                          <strong>Checked &amp; Sealed:</strong>
+                          <div className="wh-equipment-options">
+                            {["Yes", "No", "N/A"].map((option) => <label key={option}><input type="checkbox" aria-label={`Checked and sealed: ${option}`} checked={form.equipmentChecked === option} onChange={(event) => updateForm("equipmentChecked", event.target.checked ? option : "")} disabled={!canEditForm} />{option}</label>)}
+                          </div>
+                        </div>
+                        <label className="wh-equipment-notes">
+                          <span>Other Equipment Issue / Location:</span>
+                          <input aria-label="Other Equipment Issue / Location" value={form.equipmentNotes} onChange={(event) => updateForm("equipmentNotes", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                      </div>
                     </div>
-                    <div className="wh-field-spaced"><TextAreaField label="Other equipment issue / location" value={form.equipmentNotes} onChange={(e) => updateForm("equipmentNotes", e.target.value)} disabled={!canEditForm} placeholder="Equipment issue and location" rows={2} /></div>
                   </article>
                   <article className="wh-panel wh-briefing-appointments" hidden={!isFormSectionEnabled("Appointments / Transport")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div></div>
@@ -1890,8 +1952,34 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <article className="wh-panel wh-briefing-mobility" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon violet"><WardClinicalIcon name="bed" size={18} /></span><div><h2>Mobility / surgical instructions</h2><p>Activity and care requirements.</p></div></div>
-                    <StructuredFields fields={[{ key: "bedRest", label: "Bed Rest" }, { key: "levelDuration", label: "Level / Duration" }, { key: "concern", label: "Concern" }]} values={form.mobilityDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("mobilityDetails", key, value)} />
+                    <div className="wh-mobility-banner">MOBILITY / SURGICAL INSTRUCTIONS</div>
+                    <div className="wh-mobility-body">
+                      <div className="wh-mobility-illustration" role="img" aria-label="Bed and patient">
+                        <svg viewBox="0 0 110 110" aria-hidden="true">
+                          <path d="M17 18v76M17 81h82v13H17" fill="#dce8f8" stroke="#2447a6" strokeWidth="4" strokeLinejoin="round" />
+                          <path d="M24 72h69c4 0 7 3 7 7v2H24z" fill="#fff" stroke="#2447a6" strokeWidth="3" strokeLinejoin="round" />
+                          <circle cx="39" cy="40" r="10" fill="#fff" stroke="#2447a6" strokeWidth="4" />
+                          <path d="M33 53c7-4 17-3 23 2l8 8h23c4 0 7 3 7 7v2H31V60c0-3 1-5 2-7z" fill="#eaf1fa" stroke="#2447a6" strokeWidth="3" strokeLinejoin="round" />
+                          <path d="M21 25h-5m0 61h5m5-4v-9m65 9v-9" fill="none" stroke="#2447a6" strokeWidth="3" strokeLinecap="round" />
+                          <circle cx="23" cy="99" r="4" fill="#2447a6" />
+                          <circle cx="94" cy="99" r="4" fill="#2447a6" />
+                        </svg>
+                      </div>
+                      <div className="wh-mobility-rows">
+                        <label className="wh-mobility-row">
+                          <span>Bed Rest:</span>
+                          <input aria-label="Bed Rest" value={form.mobilityDetails.bedRest} onChange={(event) => updateNestedForm("mobilityDetails", "bedRest", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                        <label className="wh-mobility-row">
+                          <span>Level / Duration:</span>
+                          <input aria-label="Level / Duration" value={form.mobilityDetails.levelDuration} onChange={(event) => updateNestedForm("mobilityDetails", "levelDuration", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                        <label className="wh-mobility-row">
+                          <span>Concern:</span>
+                          <input aria-label="Concern" value={form.mobilityDetails.concern} onChange={(event) => updateNestedForm("mobilityDetails", "concern", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                      </div>
+                    </div>
                   </article>
                   <article className="wh-panel wh-briefing-concerns" hidden={!isFormSectionEnabled("Clinical & Safeguarding Concerns")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon rose"><WardClinicalIcon name="safeguarding" size={18} /></span><div><h2>Clinical &amp; safeguarding concerns</h2><p>Tick each concern and record bed number and action. Never enter patient names.</p></div></div>
@@ -1927,13 +2015,105 @@ export default function WardHandoverApp() {
                       updateNestedForm("surgicalDetails", "tciMrn", "");
                     }
                   }} tone="violet" hidden={!isFormSectionEnabled("Pre & Post Surgery")} />
-                  <StructuredPanel className="wh-specialist-feed" title="External Feed" caption="Enter bed number and relevant line / feed plan." icon="feed" fields={[{ key: "ng", label: "NG" }, { key: "nj", label: "NJ" }, { key: "rig", label: "RIG" }, { key: "note", label: "Note" }, { key: "tpn", label: "TPN" }, { key: "peg", label: "PEG" }, { key: "jTube", label: "J-Tube" }]} values={form.feedDetails} disabled={!canEditForm || !isFormSectionEnabled("External Feed")} onChange={(key, value) => updateNestedForm("feedDetails", key, value)} tone="teal" hidden={!isFormSectionEnabled("External Feed")} />
+                  <article className="wh-panel wh-reference-panel wh-specialist-feed" hidden={!isFormSectionEnabled("External Feed")}>
+                    <div className="wh-feed-banner">EXTERNAL FEED</div>
+                    <div className="wh-feed-body">
+                      <div className="wh-feed-illustration" role="img" aria-label="Feeding bag and tube">
+                        <svg viewBox="0 0 90 150" aria-hidden="true">
+                          <path d="M36 8c0-6 7-6 7 0v7m9-7c0-6 7-6 7 0v7M39 15h18" fill="none" stroke="#365d7f" strokeWidth="2" strokeLinecap="round" />
+                          <path d="M27 17h42l4 14v73c0 5-4 9-9 9H31c-5 0-9-4-9-9V31z" fill="#edf6fb" stroke="#365d7f" strokeWidth="2" strokeLinejoin="round" />
+                          <path d="M25 51h46v48c0 4-3 7-7 7H32c-4 0-7-3-7-7z" fill="#f2d875" />
+                          <path d="M25 51h46M32 22v24m31-24v24" fill="none" stroke="#7ea8c4" strokeWidth="2" />
+                          <path d="M31 27h34v18H31z" fill="#dbeaf3" stroke="#7198b3" strokeWidth="1.5" />
+                          <path d="M73 33h9v12h-9m0 12h9v27h-9" fill="#fff" stroke="#365d7f" strokeWidth="2" strokeLinejoin="round" />
+                          <path d="M77 84v39c0 7-5 11-11 11H50" fill="none" stroke="#365d7f" strokeWidth="2" strokeLinecap="round" />
+                          <path d="M49 134v9m-4-4h8" stroke="#365d7f" strokeWidth="2" strokeLinecap="round" />
+                          <path d="M23 39h-5v12h5m50 7h7" fill="none" stroke="#365d7f" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                      </div>
+                      <div className="wh-feed-content">
+                        <div className="wh-feed-columns">
+                          <div className="wh-feed-column">
+                            {[["ng", "NG:"], ["nj", "NJ:"], ["rig", "RIG:"]].map(([key, label]) => (
+                              <label className="wh-feed-field" key={key}>
+                                <span>{label}</span>
+                                <input aria-label={label.slice(0, -1)} value={form.feedDetails[key]} onChange={(event) => updateNestedForm("feedDetails", key, event.target.value)} disabled={!canEditForm} />
+                              </label>
+                            ))}
+                          </div>
+                          <div className="wh-feed-column wh-feed-column-right">
+                            {[["tpn", "TPN:"], ["peg", "PEG:"], ["jTube", "J-Tube:"]].map(([key, label]) => (
+                              <label className="wh-feed-field" key={key}>
+                                <span>{label}</span>
+                                <input aria-label={label.slice(0, -1)} value={form.feedDetails[key]} onChange={(event) => updateNestedForm("feedDetails", key, event.target.value)} disabled={!canEditForm} />
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                        <label className="wh-feed-note">
+                          <span>Note:</span>
+                          <input aria-label="Feed note" value={form.feedDetails.note} onChange={(event) => updateNestedForm("feedDetails", "note", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                      </div>
+                    </div>
+                  </article>
                   <StructuredPanel className="wh-specialist-labs" title="Labs & Infusion" caption="Bloods, products and infusions." icon="blood" fields={[{ key: "preOpBlood", label: "Pre-Op Blood" }, { key: "postOpBlood", label: "Post-Op Blood" }, { key: "generalBlood", label: "General Blood" }, { key: "bloodProduct", label: "Blood Product" }, { key: "ivInfusion", label: "IV Infusion" }]} values={form.labDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("labDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Labs & Infusion")} />
                   <StructuredPanel className="wh-specialist-medication" title="Medications & Discharges" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & Discharges")} />
                   <StructuredPanel className="wh-specialist-governance" title="Governance & Safety" caption="Record references, not confidential incident details." icon="safeguarding" fields={[{ key: "complaint", label: "Complaint" }, { key: "incidentReport", label: "Incident Report" }, { key: "datixReference", label: "Datix Ref No" }, { key: "idhPoc", label: "IDH & POC" }]} values={form.governanceDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("governanceDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
                   <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} />
-                  <StructuredPanel className="wh-specialist-instructions" title="Specific Instructions" caption="Drain and other surgical care instructions." icon="drain" fields={[{ key: "specificInstructions", label: "Drain" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="violet" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")} />
-                  <StructuredPanel className="wh-specialist-vascular" title="Vascular Access" caption="Central and peripheral access devices." icon="line" fields={[{ key: "cvc", label: "CVC Line" }, { key: "picc", label: "PICC Line" }, { key: "note", label: "Note" }]} values={form.vascularDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("vascularDetails", key, value)} tone="teal" hidden={!isFormSectionEnabled("Vascular Access")} />
+                  <article className="wh-panel wh-reference-panel wh-specialist-instructions" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
+                    <div className="wh-specific-banner">SPECIFIC INSTRUCTIONS</div>
+                    <div className="wh-specific-body">
+                      <label className="wh-specific-drain-label" htmlFor="wh-specific-drain">Drain:</label>
+                      <textarea id="wh-specific-drain" className="wh-specific-drain-input" aria-label="Drain instructions" value={form.specificInstructions} onChange={(event) => updateForm("specificInstructions", event.target.value)} disabled={!canEditForm} />
+                      <div className="wh-specific-illustration" role="img" aria-label="Drainage bag">
+                        <svg viewBox="0 0 180 145" aria-hidden="true">
+                          <path d="M137 8c-5 0-11 4-15 9l-28 33c-7 8-16 13-27 14l-38 4c-9 1-15 7-14 13 1 5 7 8 15 7l37-4c12-1 22-6 31-15l29-30c5-5 11-7 16-6" fill="none" stroke="#64758a" strokeWidth="3" strokeLinecap="round" />
+                          <path d="M137 8c6-3 15-1 20 4l7 7-5 5-7-6c-4-3-9-3-13 0" fill="#f3f6fa" stroke="#64758a" strokeWidth="2" />
+                          <rect x="139" y="20" width="31" height="14" rx="4" fill="#eef2f5" stroke="#64758a" strokeWidth="2" />
+                          <path d="M137 33h34l-2 86c0 5-4 9-9 9h-13c-5 0-9-4-9-9z" fill="#f5f7f8" stroke="#64758a" strokeWidth="2" />
+                          <path d="M139 63h30v49c0 4-3 7-7 7h-16c-4 0-7-3-7-7z" fill="#c62632" />
+                          <path d="M139 54h30v11h-30z" fill="#e2d852" />
+                          <path d="M143 73h22m-22 8h22m-22 8h22m-22 8h22" stroke="#f8c7c9" strokeWidth="1.5" />
+                          <path d="M150 123v9m8-9v9m-12 0h17" fill="none" stroke="#64758a" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                      </div>
+                    </div>
+                  </article>
+                  <article className="wh-panel wh-reference-panel wh-specialist-vascular" hidden={!isFormSectionEnabled("Vascular Access")}>
+                    <div className="wh-vascular-banner">VASCULAR ACCESS</div>
+                    <div className="wh-vascular-body">
+                      <div className="wh-vascular-fields">
+                        {[["cvc", "CVC Line:"], ["picc", "PICC Line:"], ["note", "Note:"]].map(([key, label]) => (
+                          <label className="wh-vascular-field" key={key}>
+                            <span>{label}</span>
+                            <input aria-label={label.slice(0, -1)} value={form.vascularDetails?.[key] || ""} onChange={(event) => updateNestedForm("vascularDetails", key, event.target.value)} disabled={!canEditForm} />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="wh-vascular-illustration" role="img" aria-label="Vascular access lines and connectors">
+                        <svg viewBox="0 0 190 120" aria-hidden="true">
+                          <path d="M3 32c34 0 52-20 92-20m-88 42c36 0 53-3 92-3M5 78c35 0 54 18 93 18" fill="none" stroke="#64758a" strokeWidth="4" strokeLinecap="round" />
+                          <path d="M3 32c34 0 52-20 92-20m-88 42c36 0 53-3 92-3M5 78c35 0 54 18 93 18" fill="none" stroke="#e9eef3" strokeWidth="1.5" strokeLinecap="round" />
+                          <g transform="translate(88 0) rotate(-15 33 12)">
+                            <rect x="3" y="4" width="56" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
+                            <rect x="23" y="5" width="23" height="17" rx="3" fill="#d53b45" />
+                            <rect x="48" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
+                          </g>
+                          <g transform="translate(91 37) rotate(-17 31 12)">
+                            <rect x="1" y="4" width="54" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
+                            <rect x="20" y="5" width="22" height="17" rx="3" fill="#d53b45" />
+                            <rect x="45" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
+                          </g>
+                          <g transform="translate(94 74) rotate(-25 30 12)">
+                            <rect x="0" y="4" width="52" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
+                            <rect x="19" y="5" width="21" height="17" rx="3" fill="#338fc5" />
+                            <rect x="42" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
+                          </g>
+                        </svg>
+                      </div>
+                    </div>
+                  </article>
                   <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} />
                   <article className="wh-panel wh-panel-wide wh-reference-panel wh-specialist-additional" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><FileText size={18} /></span><div><h2>Additional note</h2><p>Notes for the next shift. Do not include patient names.</p></div></div>
