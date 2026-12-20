@@ -1627,13 +1627,14 @@
 
 .wh-specialist-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 1fr 1.12fr .98fr .7fr .9fr;
+  grid-template-rows: repeat(6, auto);
   grid-template-areas:
     "surgery feed"
     "labs medication"
     "governance tta"
     "instructions transport"
-    "vascular additional";
+    "vascular vascular"
+    "additional additional";
 }
 
 .wh-specialist-surgery { grid-area: surgery; }
@@ -6924,7 +6925,7 @@ body > .wh-auth-loading {
 
 .wh-briefing-page .wh-briefing-grid,
 .wh-specialist-page .wh-specialist-grid {
-  grid-template-rows: repeat(5, auto);
+  grid-template-rows: repeat(6, auto);
 }
 
 .wh-signoff-layout {

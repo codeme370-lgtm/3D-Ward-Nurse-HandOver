@@ -2080,6 +2080,7 @@ export default function WardHandoverApp() {
                       </div>
                     </div>
                   </article>
+                  <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} />
                   <article className="wh-panel wh-reference-panel wh-specialist-vascular" hidden={!isFormSectionEnabled("Vascular Access")}>
                     <div className="wh-vascular-banner">VASCULAR ACCESS</div>
                     <div className="wh-vascular-body">
@@ -2114,7 +2115,6 @@ export default function WardHandoverApp() {
                       </div>
                     </div>
                   </article>
-                  <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} />
                   <article className="wh-panel wh-panel-wide wh-reference-panel wh-specialist-additional" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><FileText size={18} /></span><div><h2>Additional note</h2><p>Notes for the next shift. Do not include patient names.</p></div></div>
                     <TextAreaField label="Additional handover notes" value={form.additional} onChange={(event) => updateForm("additional", event.target.value)} disabled={!canEditForm} placeholder="Bed number and information needed by the next shift" rows={10} />
