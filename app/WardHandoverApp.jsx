@@ -2105,7 +2105,31 @@ export default function WardHandoverApp() {
                     </svg>
                   } />
                   <StructuredPanel className="wh-specialist-governance" title="Governance & Safety" caption="Record references, not confidential incident details." icon="safeguarding" fields={[{ key: "complaint", label: "Complaint" }, { key: "incidentReport", label: "Incident Report" }, { key: "datixReference", label: "Datix Ref No" }, { key: "idhPoc", label: "IDH & POC" }]} values={form.governanceDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("governanceDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
-                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} />
+                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} leadingVisual={
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="ttaBag" x1="0" x2="1" y1="0" y2="1">
+                          <stop offset="0" stopColor="#ffffff" />
+                          <stop offset="1" stopColor="#dce5ef" />
+                        </linearGradient>
+                        <linearGradient id="ttaCapsule" x1="0" x2="1" y1="0" y2="0">
+                          <stop offset="0" stopColor="#df3c42" />
+                          <stop offset=".5" stopColor="#f36a63" />
+                          <stop offset=".5" stopColor="#fff5df" />
+                          <stop offset="1" stopColor="#e9b955" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M37 24v-7c0-4 3-7 7-7h13c4 0 7 3 7 7v7" fill="none" stroke="#71839a" strokeWidth="4" strokeLinecap="round" />
+                      <path d="M28 24h38l7 8v45c0 5-4 9-9 9H25c-5 0-9-4-9-9V34l12-10z" fill="url(#ttaBag)" stroke="#71839a" strokeWidth="3" strokeLinejoin="round" />
+                      <path d="M28 24h38v10H28z" fill="#eef2f6" stroke="#71839a" strokeWidth="2" />
+                      <path d="M45 42h10v9h9v10h-9v9H45v-9h-9V51h9z" fill="#159b58" />
+                      <g transform="translate(52 75) rotate(-23 19 8)">
+                        <rect width="38" height="16" rx="8" fill="url(#ttaCapsule)" stroke="#98413e" strokeWidth="1.5" />
+                        <path d="M19 1v14" stroke="#c84946" strokeWidth="1.2" />
+                        <path d="M4 4c3-2 7-2 10 0" fill="none" stroke="#fff" strokeWidth="1.2" />
+                      </g>
+                    </svg>
+                  } />
                   <article className="wh-panel wh-reference-panel wh-specialist-instructions" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
                     <div className="wh-specific-banner">SPECIFIC INSTRUCTIONS</div>
                     <div className="wh-specific-body">
