@@ -1735,7 +1735,7 @@
     "labs vascular"
     "medication governance"
     "instructions tta"
-    "transport transport"
+    ". transport"
     "additional additional";
 }
 
@@ -7081,6 +7081,11 @@ body > .wh-auth-loading {
   grid-template-rows: repeat(6, auto);
 }
 
+.wh-specialist-page .wh-specialist-grid {
+  row-gap: 6px;
+  column-gap: clamp(8px, 1vw, 12px);
+}
+
 .wh-signoff-layout {
   min-height: 0;
   flex: 0 0 auto;
@@ -7520,8 +7525,8 @@ body > .wh-auth-loading {
 
 .wh-specialist-transport:not([hidden]) {
   display: grid;
-  min-height: 120px;
-  grid-template-columns: 90px minmax(0, 1fr);
+  min-height: 108px;
+  grid-template-columns: 70px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
 
@@ -7541,9 +7546,9 @@ body > .wh-auth-loading {
 
 .wh-specialist-transport > .wh-structured-leading-visual svg {
   display: block;
-  width: 82px;
+  width: 62px;
   max-width: 100%;
-  height: 62px;
+  height: 48px;
 }
 
 .wh-specialist-transport > .wh-structured-fields {
@@ -7555,6 +7560,25 @@ body > .wh-auth-loading {
 
 .wh-specialist-transport .wh-structured-field > .wh-clinical-field-label .wh-clinical-icon {
   display: none;
+}
+
+.wh-specialist-tta > .wh-panel-heading,
+.wh-specialist-transport > .wh-panel-heading {
+  position: relative;
+  justify-content: center;
+}
+
+.wh-specialist-tta > .wh-panel-heading > div,
+.wh-specialist-transport > .wh-panel-heading > div {
+  margin-inline: auto;
+  text-align: center;
+}
+
+.wh-specialist-tta > .wh-panel-heading > .wh-clear-section,
+.wh-specialist-transport > .wh-panel-heading > .wh-clear-section {
+  position: absolute;
+  right: 8px;
+  margin-left: 0;
 }
 
 .wh-signoff-page .wh-wecare-row small {

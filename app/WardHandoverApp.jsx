@@ -1954,16 +1954,16 @@ export default function WardHandoverApp() {
                   <article className="wh-panel wh-briefing-overview" hidden={!isFormSectionEnabled("Patient & Staffing Overview")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon teal"><BedDouble size={18} /></span><div><h2>Patient &amp; staffing overview</h2><p>Use counts and bed numbers, never patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["totalDsuPatients", "expected3FPatients", "expected3DPatients", "patients", "emptyBeds", "amber", "queryDischarge", "confirmDischarge", "staffing"], "Patient & staffing overview")} /></div>
                     <div className="wh-grid-4">
-                      <Field label=": Total DSU Patients" type="number" value={form.totalDsuPatients} onChange={(e) => updateForm("totalDsuPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Expected 3F Patients" type="number" value={form.expected3FPatients} onChange={(e) => updateForm("expected3FPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Expected 3D Patients" type="number" value={form.expected3DPatients} onChange={(e) => updateForm("expected3DPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Patients on Ward" type="number" value={form.patients} onChange={(e) => updateForm("patients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Empty beds" type="number" value={form.emptyBeds} onChange={(e) => updateForm("emptyBeds", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Amber Patients" type="number" value={form.amber} onChange={(e) => updateForm("amber", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Query Discharge" type="number" value={form.queryDischarge} onChange={(e) => updateForm("queryDischarge", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label=": Confirm Discharge" type="number" value={form.confirmDischarge} onChange={(e) => updateForm("confirmDischarge", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Total DSU Patients:" type="number" value={form.totalDsuPatients} onChange={(e) => updateForm("totalDsuPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Expected 3F Patients:" type="number" value={form.expected3FPatients} onChange={(e) => updateForm("expected3FPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Expected 3D Patients:" type="number" value={form.expected3DPatients} onChange={(e) => updateForm("expected3DPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Patients on Ward:" type="number" value={form.patients} onChange={(e) => updateForm("patients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Empty beds:" type="number" value={form.emptyBeds} onChange={(e) => updateForm("emptyBeds", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Amber Patients:" type="number" value={form.amber} onChange={(e) => updateForm("amber", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Query Discharge:" type="number" value={form.queryDischarge} onChange={(e) => updateForm("queryDischarge", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label="Confirm Discharge:" type="number" value={form.confirmDischarge} onChange={(e) => updateForm("confirmDischarge", e.target.value)} disabled={!canEditForm} min="0" />
                     </div>
-                    <div className="wh-field-spaced"><TextAreaField label=": Staffing concerns or skill mix" icon="people" value={form.staffing} onChange={(e) => updateForm("staffing", e.target.value)} disabled={!canEditForm} placeholder="Record staffing pressures, enhanced observations or support required." /></div>
+                    <div className="wh-field-spaced"><TextAreaField label="Staffing concerns or skill mix:" icon="people" value={form.staffing} onChange={(e) => updateForm("staffing", e.target.value)} disabled={!canEditForm} placeholder="Record staffing pressures, enhanced observations or support required." /></div>
                   </article>
                   <article className="wh-panel wh-briefing-news" hidden={!isFormSectionEnabled("Unwell / Deteriorating (NEWS)")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon amber"><WardClinicalIcon name="warning" size={18} /></span><div><h2>NEWS Score / Deteriorating &amp; Patient Requiring Attention</h2><p>Identify patients by bed number only.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["news"], "NEWS score section")} /></div>
