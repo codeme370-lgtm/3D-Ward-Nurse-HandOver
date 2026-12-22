@@ -772,7 +772,7 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
       {leadingVisual && <div className="wh-structured-leading-visual" aria-hidden="true">{leadingVisual}</div>}
       <div className="wh-structured-fields">
         {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
-          <div className="wh-structured-field" key={field.key}>
+          <div className={`wh-structured-field ${field.checkboxOptions && field.options?.includes("Yes") && field.options?.includes("No") ? "wh-yes-no-field" : ""}`} key={field.key}>
             <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}{field.showIf?.value === "Yes" && <span className="wh-required-marker" aria-hidden="true"> *</span>}</span>
             {field.checkboxOptions ? (
               <CheckboxChoices label={field.label} value={values[field.key] || ""} options={field.options} disabled={disabled} onChange={(value) => onChange(field.key, value)} />
@@ -2083,20 +2083,20 @@ export default function WardHandoverApp() {
                   <article className="wh-panel wh-briefing-appointments" hidden={!isFormSectionEnabled("Appointments / Transport")}>
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["appointments", "appointmentNote", "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference", "escorts", "escortCategories", ["transportDetails", "hospitalTransport"], ["transportDetails", "reference"]], "Appointments / Transport")} /></div>
                     <div className="wh-structured-fields">
-                      <div className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment</span><CheckboxChoices label="Internal appointment" value={form.appointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, appointments: value, ...(value !== "Yes" ? { appointmentNote: "" } : {}) })); }} /></div>
+                      <div className="wh-structured-field wh-yes-no-field"><span className="wh-clinical-field-label">Internal appointment</span><CheckboxChoices label="Internal appointment" value={form.appointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, appointments: value, ...(value !== "Yes" ? { appointmentNote: "" } : {}) })); }} /></div>
                       {form.appointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment note<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="Internal appointment note" aria-required="true" required value={form.appointmentNote} onChange={(event) => updateForm("appointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
-                      <div className="wh-structured-field"><span className="wh-clinical-field-label">External appointment</span><CheckboxChoices label="External appointment" value={form.externalAppointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, externalAppointments: value, ...(value !== "Yes" ? { externalAppointmentNote: "" } : {}) })); }} /></div>
+                      <div className="wh-structured-field wh-yes-no-field"><span className="wh-clinical-field-label">External appointment</span><CheckboxChoices label="External appointment" value={form.externalAppointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, externalAppointments: value, ...(value !== "Yes" ? { externalAppointmentNote: "" } : {}) })); }} /></div>
                       {form.externalAppointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">External appointment note<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="External appointment note" aria-required="true" required value={form.externalAppointmentNote} onChange={(event) => updateForm("externalAppointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
                     </div>
                     <div className="wh-structured-fields">
-                      <div className="wh-structured-field">
+                      <div className="wh-structured-field wh-yes-no-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="transport" size={16} />Transport required</span>
                         <CheckboxChoices label="Transport required" value={form.transport} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
                           setForm((current) => ({ ...current, transport: value, ...(value !== "Yes" ? { transportName: "", transportReference: "" } : {}) }));
                         }} />
                       </div>
                       {form.transport === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="Transport reference" aria-required="true" required value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>}
-                      <div className="wh-structured-field">
+                      <div className="wh-structured-field wh-yes-no-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="escort" size={16} />Escorts required</span>
                         <CheckboxChoices label="Escorts required" value={form.escorts} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
                           setForm((current) => ({ ...current, escorts: value, ...(value !== "Yes" ? { escortCategories: [] } : {}) }));
