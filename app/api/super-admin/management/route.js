@@ -15,6 +15,7 @@ async function writeAudit(transaction, user, request, action, recordId, details)
     data: {
       actorUserId: user.id,
       actorEmail: user.email,
+      wardUnit: user.wardUnit,
       action,
       recordId,
       device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
@@ -31,6 +32,7 @@ export async function GET(request) {
     }
 
     const users = await prisma.user.findMany({
+      where: { wardUnit: actor.wardUnit },
       select: { id: true, name: true, email: true, staffNumber: true, role: true, staffRole: true, accountStatus: true },
       orderBy: { name: "asc" },
     });
@@ -55,7 +57,7 @@ export async function GET(request) {
     } else {
       try {
         requests = await prisma.superAdminRemovalRequest.findMany({
-          where: { status: "PENDING" },
+          where: { wardUnit: actor.wardUnit, status: "PENDING" },
           orderBy: { requestedAt: "asc" },
         });
       } catch (error) {
@@ -68,7 +70,7 @@ export async function GET(request) {
     const relatedIds = [...new Set(requests.flatMap((item) => [item.targetUserId, item.requestedById]))];
     const relatedUsers = relatedIds.length
       ? await prisma.user.findMany({
-        where: { id: { in: relatedIds } },
+        where: { id: { in: relatedIds }, wardUnit: actor.wardUnit },
         select: { id: true, name: true, email: true },
       })
       : [];
@@ -108,16 +110,16 @@ export async function POST(request) {
       const promoted = await prisma.$transaction(async (transaction) => {
         const target = await transaction.user.findUnique({
           where: { id: targetUserId },
-          select: { id: true, name: true, role: true, accountStatus: true },
+          select: { id: true, name: true, role: true, accountStatus: true, wardUnit: true },
         });
-        if (!target || target.accountStatus !== "ACTIVE" || !isClinicalNurse(target.role)) {
+        if (!target || target.wardUnit !== actor.wardUnit || target.accountStatus !== "ACTIVE" || !isClinicalNurse(target.role)) {
           const error = new Error("Only an active nurse who is not already a Super Admin can be promoted.");
           error.status = 400;
           throw error;
         }
 
         const updated = await transaction.user.updateMany({
-          where: { id: target.id, accountStatus: "ACTIVE", role: target.role },
+          where: { id: target.id, wardUnit: actor.wardUnit, accountStatus: "ACTIVE", role: target.role },
           data: { role: "Super admin" },
         });
         if (updated.count !== 1) {
@@ -134,8 +136,8 @@ export async function POST(request) {
 
     const result = await prisma.$transaction(async (transaction) => {
       const target = await transaction.user.findUnique({
-        where: { id: targetUserId },
-        select: { id: true, name: true, role: true, staffRole: true, accountStatus: true },
+        where: { id: targetUserId, wardUnit: actor.wardUnit },
+        select: { id: true, name: true, role: true, staffRole: true, accountStatus: true, wardUnit: true },
       });
       if (!target || target.accountStatus !== "ACTIVE" || normalizeWardRole(target.role) !== "Super admin") {
         const error = new Error("This active Super Admin account was not found.");
@@ -149,7 +151,7 @@ export async function POST(request) {
       }
 
       const activeUsers = await transaction.user.findMany({
-        where: { accountStatus: "ACTIVE" },
+        where: { wardUnit: actor.wardUnit, accountStatus: "ACTIVE" },
         select: { id: true, role: true },
       });
       const adminCount = activeUsers.filter((user) => normalizeWardRole(user.role) === "Super admin").length;
@@ -166,7 +168,7 @@ export async function POST(request) {
             throw error;
           }
         const existing = await transaction.superAdminRemovalRequest.findFirst({
-          where: { targetUserId, status: "PENDING" },
+          where: { targetUserId, wardUnit: actor.wardUnit, status: "PENDING" },
           select: { id: true },
         });
         if (existing) {
@@ -176,7 +178,7 @@ export async function POST(request) {
         }
 
         const removalRequest = await transaction.superAdminRemovalRequest.create({
-          data: { targetUserId, requestedById: actor.id },
+          data: { targetUserId, requestedById: actor.id, wardUnit: actor.wardUnit },
         });
         await writeAudit(transaction, actor, request, "Super Admin removal requested", removalRequest.id, {
           affectedUserId: target.id,
@@ -186,7 +188,7 @@ export async function POST(request) {
       }
 
       const updated = await transaction.user.updateMany({
-        where: { id: target.id, accountStatus: "ACTIVE", role: target.role },
+        where: { id: target.id, wardUnit: actor.wardUnit, accountStatus: "ACTIVE", role: target.role },
         data: { role: restoredNurseRole(target.staffRole) },
       });
       if (updated.count !== 1) {

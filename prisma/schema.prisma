@@ -12,12 +12,15 @@ model User {
   email         String    @unique
   staffNumber   String?   @unique
   staffRole     String?
+  wardUnit      String    @default("NIC")
   password      String
   role          String    @default("Ward staff")
   accountStatus String    @default("ACTIVE")
   lastSignInAt  DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  @@index([wardUnit])
 }
 
 model WardAccessRequest {
@@ -27,6 +30,7 @@ model WardAccessRequest {
   email                   String   @unique
   requestedRole           String
   ward                    String   @default("Ward 3D")
+  wardUnit                String   @default("NIC")
   approverName            String
   approverUserId          String?
   passwordHash            String
@@ -42,6 +46,7 @@ model WardAccessRequest {
 
   @@index([status, requestedAt])
   @@index([status, approverUserId, requestedAt])
+  @@index([wardUnit, status, requestedAt])
 }
 
 model SuperAdminRemovalRequest {
@@ -50,11 +55,13 @@ model SuperAdminRemovalRequest {
   requestedById String
   approvedById String?
   status       String   @default("PENDING")
+  wardUnit     String   @default("NIC")
   requestedAt  DateTime @default(now())
   decidedAt    DateTime?
 
   @@index([status, requestedAt])
   @@index([targetUserId, status])
+  @@index([wardUnit, status, requestedAt])
 }
 
 model WardHandover {
@@ -62,6 +69,7 @@ model WardHandover {
   handoverDate    DateTime @db.Date
   shift           String
   nurseInChargeId String
+  wardUnit        String   @default("NIC")
   status          String   @default("IN_PROGRESS")
   payload         Json     @default("{}")
   formVersion     String   @default("1")
@@ -75,12 +83,14 @@ model WardHandover {
 
   @@index([handoverDate, shift, createdAt])
   @@index([status, handoverDate])
+  @@index([wardUnit, handoverDate])
 }
 
 model WardAuditEvent {
   id          String   @id @default(cuid())
   actorUserId String?
   actorEmail  String?
+  wardUnit    String   @default("NIC")
   action      String
   recordId    String?
   device      String?
@@ -90,6 +100,7 @@ model WardAuditEvent {
   @@index([createdAt])
   @@index([actorEmail, createdAt])
   @@index([recordId, createdAt])
+  @@index([wardUnit, createdAt])
 }
 
 model WardConfiguration {

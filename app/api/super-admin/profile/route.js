@@ -26,6 +26,7 @@ export async function PATCH(request) {
         data: {
           actorUserId: user.id,
           actorEmail: user.email,
+          wardUnit: user.wardUnit,
           action: "Super Admin staff profile updated",
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
           details: { staffRole },

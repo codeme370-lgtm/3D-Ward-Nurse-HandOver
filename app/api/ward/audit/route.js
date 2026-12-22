@@ -21,10 +21,10 @@ function getFilters(params) {
   return { search, action, userId, days, page, since };
 }
 
-async function getAuditData(filters, { paginate = true } = {}) {
+async function getAuditData(filters, wardUnit, { paginate = true } = {}) {
   const matchedUsers = filters.search
     ? await prisma.user.findMany({
-        where: { name: { contains: filters.search, mode: "insensitive" } },
+        where: { wardUnit, name: { contains: filters.search, mode: "insensitive" } },
         select: { id: true },
         take: 250,
       })
@@ -37,6 +37,7 @@ async function getAuditData(filters, { paginate = true } = {}) {
     ...(matchedUsers.length ? [{ actorUserId: { in: matchedUsers.map((item) => item.id) } }] : []),
   ] : null;
   const where = {
+    wardUnit,
     ...(filters.since ? { createdAt: { gte: filters.since } } : {}),
     ...(filters.action !== "All" ? { action: filters.action } : {}),
     ...(filters.userId !== "All" ? { actorUserId: filters.userId } : {}),
@@ -56,9 +57,9 @@ async function getAuditData(filters, { paginate = true } = {}) {
   }))];
   const recordIds = [...new Set(events.map((event) => event.recordId).filter(Boolean))];
   const [actors, handovers] = await Promise.all([
-    actorIds.length ? prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [],
+    actorIds.length ? prisma.user.findMany({ where: { id: { in: actorIds }, wardUnit }, select: { id: true, name: true } }) : [],
     recordIds.length ? prisma.wardHandover.findMany({
-      where: { id: { in: recordIds } },
+      where: { id: { in: recordIds }, wardUnit },
       select: { id: true, handoverDate: true, shift: true },
     }) : [],
   ]);
@@ -102,13 +103,13 @@ export async function GET(request) {
 
     const filters = getFilters(new URL(request.url).searchParams);
     const [data, users, actions] = await Promise.all([
-      getAuditData(filters),
+      getAuditData(filters, user.wardUnit),
       prisma.user.findMany({
-        where: { role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "Super admin", "super admin", "superadmin", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor"] } },
+        where: { wardUnit: user.wardUnit, role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "Super admin", "super admin", "superadmin", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor"] } },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
-      prisma.wardAuditEvent.findMany({ distinct: ["action"], select: { action: true }, orderBy: { action: "asc" } }),
+      prisma.wardAuditEvent.findMany({ where: { wardUnit: user.wardUnit }, distinct: ["action"], select: { action: true }, orderBy: { action: "asc" } }),
     ]);
     await writeWardAudit({ user, request, action: "Viewed log", details: { days: filters.days } });
     return NextResponse.json({
@@ -137,7 +138,7 @@ export async function POST(request) {
         action: typeof body.filterAction === "string" ? body.filterAction : "All",
         user: typeof body.user === "string" ? body.user : "All",
       }));
-      const data = await getAuditData(filters, { paginate: false });
+      const data = await getAuditData(filters, user.wardUnit, { paginate: false });
       const rows = [
         ["Time", "User", "Action", "Record / detail", "Device"],
         ...data.rows.map((event) => [

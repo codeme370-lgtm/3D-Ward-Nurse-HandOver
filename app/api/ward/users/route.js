@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/authHelpers";
 import { getWardUser, hasWardRole, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { isValidWardEmail } from "@/lib/wardEmail";
+import { normalizeWardUnit } from "@/lib/wardUnits";
 
 const wardRoles = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 
@@ -14,8 +15,8 @@ export async function GET(request) {
     }
 
     const users = await prisma.user.findMany({
-      where: { role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "All access", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor", "all access"] } },
-      select: { id: true, name: true, email: true, staffNumber: true, role: true, accountStatus: true, lastSignInAt: true, createdAt: true },
+      where: { wardUnit: user.wardUnit, role: { in: ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor", "All access", "nurse in charge", "ward staff", "ward manager", "admin", "ig auditor", "all access"] } },
+      select: { id: true, name: true, email: true, staffNumber: true, role: true, wardUnit: true, accountStatus: true, lastSignInAt: true, createdAt: true },
       orderBy: { name: "asc" },
     });
     await writeWardAudit({ user, request, action: "Viewed users" });
@@ -38,7 +39,14 @@ export async function POST(request) {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const staffNumber = typeof body.staffNumber === "string" ? body.staffNumber.trim() : "";
     const role = typeof body.role === "string" ? body.role : "";
+    const requestedWardUnit = body.wardUnit === undefined ? actor.wardUnit : normalizeWardUnit(body.wardUnit);
     const password = typeof body.password === "string" ? body.password : "";
+    if (!requestedWardUnit) {
+      return NextResponse.json({ error: "Select a valid clinical section." }, { status: 400 });
+    }
+    if (requestedWardUnit !== actor.wardUnit) {
+      return NextResponse.json({ error: `You can only create users in the ${actor.wardUnit} section.` }, { status: 403 });
+    }
     if (!name || name.length > 120 || !isValidWardEmail(email) || staffNumber.length > 40 || !wardRoles.includes(role)) {
       return NextResponse.json({ error: "Enter a valid name, email address, staff number and Ward 3D role." }, { status: 400 });
     }
@@ -52,6 +60,7 @@ export async function POST(request) {
         email,
         ...(staffNumber ? { staffNumber } : {}),
         role,
+        wardUnit: requestedWardUnit,
         password: hashPassword(password),
         accountStatus: "ACTIVE",
       },
@@ -82,8 +91,8 @@ export async function PATCH(request) {
     const body = await request.json();
     const id = typeof body.id === "string" ? body.id : "";
     const action = typeof body.action === "string" ? body.action : "";
-    const target = await prisma.user.findUnique({ where: { id } });
-    if (!target || !normalizeWardRole(target.role)) {
+    const target = await prisma.user.findFirst({ where: { id, wardUnit: actor.wardUnit } });
+    if (!target || target.wardUnit !== actor.wardUnit || !normalizeWardRole(target.role)) {
       return NextResponse.json({ error: "Ward 3D user not found." }, { status: 404 });
     }
     if (target.id === actor.id && (action === "disable" || (action === "role" && body.role !== "Admin"))) {
@@ -93,7 +102,7 @@ export async function PATCH(request) {
     let updated;
     if (action === "disable" || action === "enable") {
       updated = await prisma.user.update({
-        where: { id },
+        where: { id, wardUnit: actor.wardUnit },
         data: { accountStatus: action === "disable" ? "DISABLED" : "ACTIVE" },
         select: { id: true, name: true, email: true, role: true, accountStatus: true, lastSignInAt: true },
       });
@@ -103,7 +112,7 @@ export async function PATCH(request) {
         return NextResponse.json({ error: "Select a valid Ward 3D role." }, { status: 400 });
       }
       updated = await prisma.user.update({
-        where: { id },
+        where: { id, wardUnit: actor.wardUnit },
         data: { role: newRole },
         select: { id: true, name: true, email: true, role: true, accountStatus: true, lastSignInAt: true },
       });

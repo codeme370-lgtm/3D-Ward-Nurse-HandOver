@@ -120,6 +120,7 @@ export default function SuperAdminPage() {
   }
 
   async function handleSignOut() {
+    if (!window.confirm(`Are you sure you want to sign out of the ${user.wardUnit} Super Admin dashboard?`)) return;
     try {
       await signOut();
       router.replace("/sign-in");
@@ -163,14 +164,16 @@ export default function SuperAdminPage() {
     return <main className="wh-app wh-super-admin-page"><p className="wh-super-admin-loading">Checking Super Admin access…</p></main>;
   }
 
+  const dashboardTitle = `${user.wardUnit} Super Admin Dashboard`;
+
   return (
     <main className="wh-app wh-super-admin-page">
       <header className="wh-topbar">
         <a className="wh-brand" href="/super-admin">
           <span className="wh-brand-mark"><ShieldCheck size={19} /></span>
-          <span><strong>Super Admin</strong><small>Ward 3D access control</small></span>
+          <span><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} access control</small></span>
         </a>
-        <div className="wh-topbar-title">Access review</div>
+        <div className="wh-topbar-title">{dashboardTitle}</div>
         <div className="wh-topbar-tools">
           <span className="wh-user-chip"><ShieldCheck size={16} /><span><strong>{user.name}</strong><small>Super admin</small></span></span>
           <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
@@ -180,7 +183,7 @@ export default function SuperAdminPage() {
 
       <div className="wh-workspace wh-super-admin-workspace">
         <aside className={`wh-sidebar wh-super-admin-sidebar ${menuOpen ? "open" : ""}`}>
-          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D administration</small></Link>
+          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} administration</small></Link>
           <div className="wh-sidebar-heading">SUPER ADMIN</div>
           <Link className="wh-side-link active" href="/super-admin" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Access requests</span></Link>
           <Link className="wh-side-link" href="/super-admin/administrators" onClick={() => setMenuOpen(false)}><UserCog size={18} /><span>Administrators</span></Link>
@@ -194,8 +197,8 @@ export default function SuperAdminPage() {
         <section className="wh-super-admin-content">
           <header className="wh-dashboard-header">
             <div>
-              <h1>Access requests</h1>
-              <p>Approve requests to create active Ward 3D accounts, or decline them.</p>
+              <h1>{dashboardTitle}</h1>
+              <p>Access requests · Approve or decline requests for Ward 3D {user.wardUnit}.</p>
             </div>
             <div className="wh-super-admin-header-actions">
               <button className="wh-button primary compact" onClick={openClinicalForms} disabled={!hasClinicalProfile}><FileText size={14} /> Open handover forms</button>
@@ -227,7 +230,7 @@ export default function SuperAdminPage() {
                     <td>
                       <strong>{accessRequest.name}</strong>
                       <small className="wh-table-sub">{accessRequest.email}</small>
-                      <small className="wh-table-sub">Staff no. {accessRequest.staffNumber} · Ward {accessRequest.ward}</small>
+                      <small className="wh-table-sub">Staff no. {accessRequest.staffNumber} · Section {accessRequest.wardUnit}</small>
                       <small className="wh-table-sub">Approver: {accessRequest.approverName}</small>
                       <small className="wh-table-sub">Requested {formatRequestedAt(accessRequest.requestedAt)}</small>
                     </td>

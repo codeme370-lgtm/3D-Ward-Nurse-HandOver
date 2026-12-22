@@ -31,7 +31,7 @@ export async function GET(request, { params }) {
     }
     const { id } = await params;
     const record = await prisma.wardHandover.findUnique({
-      where: { id },
+      where: { id, wardUnit: user.wardUnit },
       select: {
         id: true,
         handoverDate: true,
@@ -65,14 +65,14 @@ export async function DELETE(request, { params }) {
     const { id } = await params;
     const result = await prisma.$transaction(async (transaction) => {
       const record = await transaction.wardHandover.findUnique({
-        where: { id },
+        where: { id, wardUnit: user.wardUnit },
         select: { id: true, nurseInChargeId: true, status: true },
       });
       if (!record) return { status: 404, error: "Handover not found." };
       if (record.nurseInChargeId !== user.id) return { status: 403, error: "You can only delete a handover that you started." };
       if (record.status !== "IN_PROGRESS") return { status: 409, error: "Only an in-progress handover can be deleted." };
       const deleted = await transaction.wardHandover.deleteMany({
-        where: { id, nurseInChargeId: user.id, status: "IN_PROGRESS" },
+        where: { id, wardUnit: user.wardUnit, nurseInChargeId: user.id, status: "IN_PROGRESS" },
       });
       if (deleted.count !== 1) return { status: 409, error: "This handover changed before it could be deleted. Reload and try again." };
       await transaction.wardAuditEvent.create({
@@ -81,6 +81,7 @@ export async function DELETE(request, { params }) {
           actorEmail: user.email,
           action: "Deleted in-progress handover",
           recordId: id,
+          wardUnit: user.wardUnit,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
         },
       });
@@ -103,7 +104,7 @@ export async function PATCH(request, { params }) {
     const { id } = await params;
     const body = await request.json();
     const record = await prisma.wardHandover.findUnique({
-      where: { id },
+      where: { id, wardUnit: user.wardUnit },
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
@@ -131,6 +132,7 @@ export async function PATCH(request, { params }) {
       const updated = await transaction.wardHandover.updateMany({
         where: {
           id,
+          wardUnit: user.wardUnit,
           status: "IN_PROGRESS",
           updatedAt: record.updatedAt,
         },
@@ -143,6 +145,7 @@ export async function PATCH(request, { params }) {
           actorEmail: user.email,
           action: "Edited",
           recordId: id,
+          wardUnit: user.wardUnit,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
         },
       });
@@ -170,11 +173,11 @@ export async function POST(request, { params }) {
     if (!incomingUserId) {
       return NextResponse.json({ error: "Select an incoming nurse by full name and staff ID." }, { status: 400 });
     }
-    const record = await prisma.wardHandover.findUnique({ where: { id } });
+    const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = user.wardRole === "All access";
     const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
-      ? await prisma.user.findUnique({ where: { id: record.nurseInChargeId }, select: { role: true, staffRole: true } })
+      ? await prisma.user.findFirst({ where: { id: record.nurseInChargeId, wardUnit: user.wardUnit }, select: { role: true, staffRole: true } })
       : null;
     const starterRole = normalizeWardRole(starter?.staffRole) || normalizeWardRole(starter?.role);
     const canSignOffWardStaffHandover = getWardOperationalRole(user) === "NIC" && starterRole === "Ward staff";
@@ -185,8 +188,8 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "This handover has already been signed off and locked." }, { status: 409 });
     }
 
-    const incoming = await prisma.user.findUnique({
-      where: { id: incomingUserId },
+    const incoming = await prisma.user.findFirst({
+      where: { id: incomingUserId, wardUnit: user.wardUnit },
       select: { id: true, name: true, email: true, staffNumber: true, staffRole: true, role: true, accountStatus: true },
     });
     const incomingRole = normalizeWardRole(incoming?.staffRole) || normalizeWardRole(incoming?.role);
@@ -198,7 +201,7 @@ export async function POST(request, { params }) {
     }
 
     const updated = await prisma.$transaction(async (transaction) => {
-      const current = await transaction.wardHandover.findUnique({ where: { id } });
+      const current = await transaction.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit } });
       if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
       const payload = jsonObject(current.payload);
       const checks = jsonObject(payload.checks);
@@ -219,6 +222,7 @@ export async function POST(request, { params }) {
       const saved = await transaction.wardHandover.updateMany({
         where: {
           id,
+          wardUnit: user.wardUnit,
           ...(!canEditAnyHandover && !canSignOffWardStaffHandover ? { nurseInChargeId: user.id } : {}),
           status: "IN_PROGRESS",
           updatedAt: current.updatedAt,
@@ -235,7 +239,7 @@ export async function POST(request, { params }) {
       });
       if (saved.count !== 1) return { conflict: true };
       const savedRecord = await transaction.wardHandover.findUnique({
-        where: { id },
+        where: { id, wardUnit: user.wardUnit },
         select: { id: true, status: true, signedOffAt: true, outgoingNicId: true, incomingNicId: true, payload: true },
       });
       await transaction.wardAuditEvent.create({
@@ -244,6 +248,7 @@ export async function POST(request, { params }) {
           actorEmail: user.email,
           action: "Signed off",
           recordId: id,
+          wardUnit: user.wardUnit,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
           details: { incomingNicId: incoming.id, pdfGenerated: true },
         },

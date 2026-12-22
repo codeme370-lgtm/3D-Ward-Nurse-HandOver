@@ -34,7 +34,7 @@ export async function POST(request) {
     await prisma.$transaction(async (transaction) => {
       const user = await transaction.user.findUnique({
         where: { id: challenge.userId },
-        select: { id: true, email: true, accountStatus: true, updatedAt: true },
+        select: { id: true, email: true, accountStatus: true, updatedAt: true, wardUnit: true },
       });
       if (
         !user
@@ -60,6 +60,7 @@ export async function POST(request) {
         data: {
           actorUserId: user.id,
           actorEmail: user.email,
+          wardUnit: user.wardUnit,
           action: "Password reset completed",
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
         },

@@ -47,14 +47,15 @@ export async function GET(request) {
     const searchDate = searchText ? getDateFromSearch(searchText) : null;
     const matchedUsers = searchText
       ? await prisma.user.findMany({
-          where: { name: { contains: searchText, mode: "insensitive" } },
+          where: { wardUnit: user.wardUnit, name: { contains: searchText, mode: "insensitive" } },
           select: { id: true },
           take: 250,
         })
       : [];
     const where = id
-      ? { id }
+      ? { id, wardUnit: user.wardUnit }
       : {
+          wardUnit: user.wardUnit,
           ...(date ? { handoverDate: date } : from || to ? {
             handoverDate: {
               ...(from ? { gte: from } : {}),
@@ -104,7 +105,7 @@ export async function GET(request) {
 
     const userIds = [...new Set(records.flatMap((record) => [record.nurseInChargeId, record.outgoingNicId, record.incomingNicId].filter(Boolean)))];
     const wardUsers = userIds.length
-      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, role: true, staffRole: true } })
+      ? await prisma.user.findMany({ where: { id: { in: userIds }, wardUnit: user.wardUnit }, select: { id: true, name: true, role: true, staffRole: true } })
       : [];
     const names = new Map(wardUsers.map((wardUser) => [wardUser.id, wardUser.name]));
     const roles = new Map(wardUsers.map((wardUser) => [wardUser.id, normalizeWardRole(wardUser.staffRole) || normalizeWardRole(wardUser.role)]));
@@ -150,7 +151,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Select a valid handover date and shift." }, { status: 400 });
     }
 
-    const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM);
+    const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM, user.wardUnit);
     const initialPayload = {
       date: body.date,
       shift,
@@ -160,7 +161,7 @@ export async function POST(request) {
 
     const result = await prisma.$transaction(async (transaction) => {
       const current = await transaction.wardHandover.findFirst({
-        where: { handoverDate, shift, nurseInChargeId: user.id, status: "IN_PROGRESS" },
+        where: { handoverDate, shift, nurseInChargeId: user.id, wardUnit: user.wardUnit, status: "IN_PROGRESS" },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
       if (current) {
@@ -168,6 +169,7 @@ export async function POST(request) {
           data: {
             actorUserId: user.id,
             actorEmail: user.email,
+            wardUnit: user.wardUnit,
             action: "Opened",
             recordId: current.id,
             device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
@@ -180,6 +182,7 @@ export async function POST(request) {
           handoverDate,
           shift,
           nurseInChargeId: user.id,
+          wardUnit: user.wardUnit,
           payload: { ...initialPayload, formConfigSnapshot: ensureWardFormSection(formConfig.value, "Vascular Access") },
           formVersion: String(formConfig.version),
         },
@@ -198,6 +201,7 @@ export async function POST(request) {
         data: {
           actorUserId: user.id,
           actorEmail: user.email,
+          wardUnit: user.wardUnit,
           action: "Opened",
           recordId: created.id,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",

@@ -115,6 +115,7 @@ function CoverPage({
   authenticated = false,
   activeScreen = "cover",
   availableScreens = [],
+  wardUnit = "NIC",
   inactivitySecondsRemaining = null,
   idleTimeoutMinutes = 5,
   onStaySignedIn,
@@ -138,7 +139,7 @@ function CoverPage({
           <strong>Barts Health</strong>
           <small>NHS Trust · Ward 3D</small>
         </Link>
-        <div className="wh-public-title">NIC Safety Briefing &amp; Handover</div>
+        <div className="wh-public-title">{wardUnit} Safety Briefing &amp; Handover</div>
         {authenticated && (
           <div className="wh-public-header-actions">
             {showAdminAction && <button type="button" className="wh-public-admin-button" onClick={onAdminAction}><Shield size={15} /> {adminActionLabel}</button>}
@@ -178,9 +179,9 @@ function CoverPage({
       <section className="wh-public-cover">
         <div className="wh-public-cover-heading">
           <span>BARTS HEALTH NHS TRUST</span>
-          <h1>3D NURSE IN CHARGE</h1>
-          <h2>Safety Briefing &amp; Handover</h2>
-          <p>Ward 3D · Start of shift briefing · <CoverDateTime timeOnly /></p>
+          <h1>3D {wardUnit}</h1>
+          <h2>{wardUnit} Safety Briefing &amp; Handover</h2>
+          <p>Ward 3D {wardUnit} · Start of shift briefing · <CoverDateTime timeOnly /></p>
         </div>
         <div className="wh-public-cover-image" role="group" aria-label="Nursing team sharing a patient safety handover">
           <div className="wh-public-cover-actions">
@@ -199,7 +200,7 @@ function CoverPage({
           <small className="wh-cover-credit">Created by Theresa Nkansah</small>
         </div>
         <footer className="wh-public-cover-footer">
-          <span>Ward 3D · NIC Safety Briefing &amp; Handover · Contains patient information</span>
+          <span>Ward 3D · {wardUnit} Safety Briefing &amp; Handover · Contains patient information</span>
           {authenticated ? (
             <button type="button" onClick={() => setStartBriefingConfirmationOpen(true)} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
           ) : (
@@ -802,6 +803,7 @@ export default function WardHandoverApp() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading: authLoading, signOut } = useAuth();
+  const wardUnit = user?.wardUnit || "NIC";
   const [superAdminWorkspace, setSuperAdminWorkspace] = useState(null);
   const isSuperAdminAccount = user?.wardRole === "Super admin";
   const isSuperAdminFormsMode = isSuperAdminAccount && superAdminWorkspace === "forms";
@@ -1342,6 +1344,7 @@ export default function WardHandoverApp() {
   }
 
   async function signOutUser() {
+    if (!window.confirm(`Are you sure you want to sign out of the ${wardUnit} workspace?`)) return;
     try {
       await signOut();
       router.replace("/sign-in");
@@ -1760,6 +1763,7 @@ export default function WardHandoverApp() {
     return (
       <CoverPage
         authenticated
+        wardUnit={wardUnit}
         activeScreen={screen}
         availableScreens={activeScreens.map(({ id }) => id)}
         inactivitySecondsRemaining={inactivitySecondsLeft}
@@ -1800,7 +1804,7 @@ export default function WardHandoverApp() {
           <span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span>
         </a>
         <div className="wh-topbar-title">
-          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : screen === "briefing" ? "WARD 3D – NIC Safety Briefing & Handover" : "NIC Safety Briefing & Handover"}
+          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : screen === "briefing" ? `WARD 3D – ${wardUnit} Safety Briefing & Handover` : `${wardUnit} Safety Briefing & Handover`}
         </div>
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
@@ -1826,7 +1830,7 @@ export default function WardHandoverApp() {
       <div className={`wh-workspace ${adminWorkspace ? "wh-dashboard-workspace wh-super-admin-workspace" : ""}`}>
         {isAdmin && (
           <aside className={`wh-sidebar ${adminWorkspace ? "wh-super-admin-sidebar" : ""} ${menuOpen ? "open" : ""}`}>
-            {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · Ward 3D Handover</small></a>}
+            {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · Ward 3D {wardUnit} Handover</small></a>}
             <div className="wh-sidebar-heading">{adminWorkspace || screen === "dashboard" ? "ADMINISTRATION" : "WARD MANAGEMENT"}</div>
             {activeScreens.map(({ id, label, icon: Icon }) => (
               <button key={id} className={`wh-side-link ${screen === id ? "active" : ""}`} onClick={() => { setScreen(id); setMenuOpen(false); }}>
@@ -1855,7 +1859,7 @@ export default function WardHandoverApp() {
 
           {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
             <header className="wh-dashboard-header">
-              <div><h1>Dashboard</h1><p>Ward 3D overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
+              <div><h1>{wardUnit} Dashboard</h1><p>Ward 3D {wardUnit} overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
               <div><button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={17} /></button><button className="wh-button secondary compact" onClick={refreshDashboard} disabled={loadingScreen}><Activity size={14} className={loadingScreen ? "wh-spin" : ""} /> {loadingScreen ? "Refreshing…" : "Refresh"}</button><span className="wh-data-mode">Live data</span></div>
             </header>
           )}
@@ -2488,7 +2492,7 @@ export default function WardHandoverApp() {
                       <thead><tr><th>REQUEST</th><th>ROLE ASKED</th><th>STATUS</th><th /></tr></thead>
                       <tbody>{accessRequests.map((request) => {
                         const grantedRole = accessRoleOverrides[request.id] || request.requestedRole;
-                        return <tr key={request.id}><td>{request.name}<small className="wh-table-sub">{request.email}</small><small className="wh-table-sub">Staff no. {request.staffNumber} · Approver: {request.approverName}</small><small className="wh-table-sub">Requested {formatDateTime(request.requestedAt)}</small></td><td><span className={`wh-role-pill ${request.requestedRole.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{request.requestedRole}</span><select aria-label={`Grant role to ${request.name}`} value={grantedRole} onChange={(event) => setAccessRoleOverrides((current) => ({ ...current, [request.id]: event.target.value }))}><option>Ward staff</option><option>NIC</option><option disabled={role !== "Admin" && role !== "All access"}>Ward manager</option></select></td><td><span className="wh-record-state pending">{request.status}</span></td><td><div className="wh-user-actions"><button className="primary" disabled={role === "Ward manager" && grantedRole === "Ward manager"} onClick={() => decideAccessRequest(request, "APPROVE")}>Approve</button><button className="danger" onClick={() => decideAccessRequest(request, "DECLINE")}>Decline</button></div></td></tr>;
+                        return <tr key={request.id}><td>{request.name}<small className="wh-table-sub">{request.email}</small><small className="wh-table-sub">Staff no. {request.staffNumber} · Section {request.wardUnit} · Approver: {request.approverName}</small><small className="wh-table-sub">Requested {formatDateTime(request.requestedAt)}</small></td><td><span className={`wh-role-pill ${request.requestedRole.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{request.requestedRole}</span><select aria-label={`Grant role to ${request.name}`} value={grantedRole} onChange={(event) => setAccessRoleOverrides((current) => ({ ...current, [request.id]: event.target.value }))}><option>Ward staff</option><option>NIC</option><option disabled={role !== "Admin" && role !== "All access"}>Ward manager</option></select></td><td><span className="wh-record-state pending">{request.status}</span></td><td><div className="wh-user-actions"><button className="primary" disabled={role === "Ward manager" && grantedRole === "Ward manager"} onClick={() => decideAccessRequest(request, "APPROVE")}>Approve</button><button className="danger" onClick={() => decideAccessRequest(request, "DECLINE")}>Decline</button></div></td></tr>;
                       })}</tbody>
                     </table>{!accessRequests.length && <div className="wh-empty">No access requests are waiting.</div>}</div>
                   </article>

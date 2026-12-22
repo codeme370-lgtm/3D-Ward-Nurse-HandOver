@@ -10,7 +10,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "You do not have permission to access handover PDFs." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;
-    const record = await prisma.wardHandover.findUnique({ where: { id } });
+    const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     if (record.status !== "SIGNED_OFF") {
       return NextResponse.json({ error: "A PDF is available only after both NICs sign off the handover." }, { status: 409 });
@@ -22,7 +22,7 @@ export async function GET(request, { params }) {
     if (!hasCurrentLayout) {
       pdfData = buildHandoverPdf(record);
       await prisma.wardHandover.update({
-        where: { id },
+        where: { id, wardUnit: user.wardUnit },
         data: { pdfData, pdfGeneratedAt: new Date() },
       });
     }

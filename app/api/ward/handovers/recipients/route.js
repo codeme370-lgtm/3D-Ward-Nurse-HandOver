@@ -17,6 +17,7 @@ export async function GET(request) {
 
     const recipients = await prisma.user.findMany({
       where: {
+        wardUnit: user.wardUnit,
         accountStatus: "ACTIVE",
         staffNumber: { not: "" },
         AND: [

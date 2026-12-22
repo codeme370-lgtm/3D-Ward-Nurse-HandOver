@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { wardConfigurationKey } from "@/lib/wardUnits";
 
 export async function GET(request) {
   try {
@@ -10,11 +11,12 @@ export async function GET(request) {
       return NextResponse.json({ error: "You do not have permission to load the handover form." }, { status: user ? 403 : 401 });
     }
     const canManage = hasWardRole(user, ["Admin"]) || user?.wardRole === "Super admin";
+    const draftKey = wardConfigurationKey(user.wardUnit, "handover-form-draft");
     const [config, draft, historyEvents] = await Promise.all([
-      getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM),
-      canManage ? prisma.wardConfiguration.findUnique({ where: { key: "handover-form-draft" } }) : null,
+      getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM, user.wardUnit),
+      canManage ? prisma.wardConfiguration.findUnique({ where: { key: draftKey } }) : null,
       canManage ? prisma.wardAuditEvent.findMany({
-        where: { action: "Form changed" },
+        where: { wardUnit: user.wardUnit, action: "Form changed" },
         select: { id: true, actorUserId: true, actorEmail: true, createdAt: true, details: true },
         orderBy: { createdAt: "desc" },
         take: 7,
@@ -22,7 +24,7 @@ export async function GET(request) {
     ]);
     const actorIds = [...new Set(historyEvents.map((event) => event.actorUserId).filter(Boolean))];
     const actors = actorIds.length
-      ? await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
+      ? await prisma.user.findMany({ where: { id: { in: actorIds }, wardUnit: user.wardUnit }, select: { id: true, name: true } })
       : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
     await writeWardAudit({ user, request, action: "Viewed form configuration" });
@@ -53,7 +55,7 @@ export async function PATCH(request) {
     }
     const body = await request.json();
     if (body.discardDraft === true) {
-      await prisma.wardConfiguration.deleteMany({ where: { key: "handover-form-draft" } });
+      await prisma.wardConfiguration.deleteMany({ where: { key: wardConfigurationKey(user.wardUnit, "handover-form-draft") } });
       await writeWardAudit({ user, request, action: "Form draft discarded" });
       return NextResponse.json({ draft: null, message: "Saved draft discarded." });
     }
@@ -74,11 +76,13 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Check concern, section, shift and ward values before saving." }, { status: 400 });
     }
 
-    const current = await prisma.wardConfiguration.findUnique({ where: { key: "handover-form" } });
+    const formKey = wardConfigurationKey(user.wardUnit, "handover-form");
+    const draftKey = wardConfigurationKey(user.wardUnit, "handover-form-draft");
+    const current = await prisma.wardConfiguration.findUnique({ where: { key: formKey } });
     if (body.draft === true) {
       const savedDraft = await prisma.wardConfiguration.upsert({
-        where: { key: "handover-form-draft" },
-        create: { key: "handover-form-draft", value: form, version: current?.version || 1, updatedBy: user.id },
+        where: { key: draftKey },
+        create: { key: draftKey, value: form, version: current?.version || 1, updatedBy: user.id },
         update: { value: form, version: current?.version || 1, updatedBy: user.id },
       });
       await writeWardAudit({ user, request, action: "Form draft saved" });
@@ -87,8 +91,8 @@ export async function PATCH(request) {
     const version = (current?.version || 0) + 1;
     const versionedForm = { ...form, version };
     const saved = await prisma.wardConfiguration.upsert({
-      where: { key: "handover-form" },
-      create: { key: "handover-form", value: versionedForm, version, updatedBy: user.id },
+      where: { key: formKey },
+      create: { key: formKey, value: versionedForm, version, updatedBy: user.id },
       update: {
         value: versionedForm,
         version,
@@ -96,7 +100,7 @@ export async function PATCH(request) {
       },
     });
     await writeWardAudit({ user, request, action: "Form changed", details: { version: saved.version } });
-    await prisma.wardConfiguration.deleteMany({ where: { key: "handover-form-draft" } });
+    await prisma.wardConfiguration.deleteMany({ where: { key: draftKey } });
     return NextResponse.json({ form: versionedForm, version: saved.version });
   } catch (error) {
     console.error("Unable to save Ward 3D form configuration:", error);

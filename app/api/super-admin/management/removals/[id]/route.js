@@ -27,7 +27,7 @@ export async function PATCH(request, { params }) {
         throw error;
       }
       const removalRequest = await transaction.superAdminRemovalRequest.findUnique({ where: { id } });
-      if (!removalRequest || removalRequest.status !== "PENDING") {
+      if (!removalRequest || removalRequest.wardUnit !== actor.wardUnit || removalRequest.status !== "PENDING") {
         const error = new Error("This removal request is no longer pending.");
         error.status = 409;
         throw error;
@@ -39,7 +39,7 @@ export async function PATCH(request, { params }) {
       }
 
       const target = await transaction.user.findUnique({
-        where: { id: removalRequest.targetUserId },
+        where: { id: removalRequest.targetUserId, wardUnit: actor.wardUnit },
         select: { id: true, name: true, role: true, staffRole: true, accountStatus: true },
       });
       if (!target || target.accountStatus !== "ACTIVE" || normalizeWardRole(target.role) !== "Super admin") {
@@ -50,7 +50,7 @@ export async function PATCH(request, { params }) {
 
       const status = body.decision === "APPROVE" ? "APPROVED" : "DECLINED";
       const updatedRequest = await transaction.superAdminRemovalRequest.updateMany({
-        where: { id, status: "PENDING" },
+        where: { id, wardUnit: actor.wardUnit, status: "PENDING" },
         data: { status, approvedById: actor.id, decidedAt: new Date() },
       });
       if (updatedRequest.count !== 1) {
@@ -61,7 +61,7 @@ export async function PATCH(request, { params }) {
 
       if (body.decision === "APPROVE") {
         const updatedUser = await transaction.user.updateMany({
-          where: { id: target.id, accountStatus: "ACTIVE", role: target.role },
+          where: { id: target.id, wardUnit: actor.wardUnit, accountStatus: "ACTIVE", role: target.role },
           data: { role: restoredNurseRole(target.staffRole) },
         });
         if (updatedUser.count !== 1) {
@@ -75,6 +75,7 @@ export async function PATCH(request, { params }) {
         data: {
           actorUserId: actor.id,
           actorEmail: actor.email,
+          wardUnit: actor.wardUnit,
           action: body.decision === "APPROVE" ? "Super Admin removal approved" : "Super Admin removal declined",
           recordId: id,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",

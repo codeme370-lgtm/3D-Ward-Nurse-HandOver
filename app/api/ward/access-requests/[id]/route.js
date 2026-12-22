@@ -18,13 +18,11 @@ export async function PATCH(request, { params }) {
     }
 
     const accessRequest = await prisma.wardAccessRequest.findUnique({ where: { id } });
-    if (!accessRequest || accessRequest.status !== "PENDING") {
+    if (!accessRequest || accessRequest.wardUnit !== user.wardUnit || accessRequest.status !== "PENDING") {
       return NextResponse.json({ error: "This access request is no longer pending." }, { status: 404 });
     }
-    if (
-      accessRequest.approverUserId
-      && (accessRequest.approverUserId !== user.id || user.wardRole !== "Super admin")
-    ) {
+    const isAssignedSuperAdmin = accessRequest.approverUserId === user.id && user.wardRole === "Super admin";
+    if (accessRequest.approverUserId && !isAssignedSuperAdmin && !hasWardRole(user, ["Admin"])) {
       return NextResponse.json({ error: "Only the selected Super Admin can decide this access request." }, { status: 403 });
     }
 
@@ -32,7 +30,7 @@ export async function PATCH(request, { params }) {
       const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
       await prisma.$transaction(async (transaction) => {
         const updated = await transaction.wardAccessRequest.updateMany({
-          where: { id, status: "PENDING" },
+          where: { id, wardUnit: user.wardUnit, status: "PENDING" },
           data: { status: "DECLINED", decisionReason: reason || "Declined by approver", approvedById: user.id },
         });
         if (updated.count !== 1) {
@@ -47,6 +45,7 @@ export async function PATCH(request, { params }) {
             action: "Access declined",
             recordId: id,
             device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+            wardUnit: accessRequest.wardUnit,
             details: { reason: reason || "Declined by approver", requestedRole: accessRequest.requestedRole },
           },
         });
@@ -71,12 +70,13 @@ export async function PATCH(request, { params }) {
           staffNumber: accessRequest.staffNumber,
           password: accessRequest.passwordHash,
           role: grantedRole,
+          wardUnit: accessRequest.wardUnit,
           accountStatus: "ACTIVE",
         },
         select: { id: true, name: true, email: true, staffNumber: true, role: true, accountStatus: true },
       });
       const updated = await transaction.wardAccessRequest.updateMany({
-        where: { id, status: "PENDING" },
+        where: { id, wardUnit: user.wardUnit, status: "PENDING" },
         data: { status: "APPROVED", grantedRole, approvedById: user.id },
       });
       if (updated.count !== 1) {
@@ -86,6 +86,7 @@ export async function PATCH(request, { params }) {
       }
       await transaction.wardAuditEvent.create({
         data: {
+          wardUnit: accessRequest.wardUnit,
           actorUserId: user.id,
           actorEmail: user.email,
           action: "Access approved",

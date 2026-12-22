@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckCircle2, HeartPulse } from "lucide-react";
+import { WARD_UNITS } from "@/lib/wardUnits";
 
 export default function RequestAccessPage() {
   const [submitted, setSubmitted] = useState(false);
@@ -13,13 +14,17 @@ export default function RequestAccessPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [approvers, setApprovers] = useState([]);
   const [approversLoading, setApproversLoading] = useState(true);
+  const [wardUnit, setWardUnit] = useState("NIC");
 
   useEffect(() => {
     let active = true;
 
     async function loadApprovers() {
+      setApproversLoading(true);
+      setApprovers([]);
+      setError("");
       try {
-        const response = await fetch("/api/ward/access-requests/approvers", { cache: "no-store" });
+        const response = await fetch(`/api/ward/access-requests/approvers?unit=${wardUnit}`, { cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Unable to load Super Admin approvers.");
         if (active) {
@@ -37,7 +42,7 @@ export default function RequestAccessPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [wardUnit]);
 
   const passwordRules = [
     { label: "12+ characters", passed: password.length >= 12 },
@@ -66,6 +71,7 @@ export default function RequestAccessPage() {
           staffNumber: formData.get("staffNumber"),
           email,
           role: formData.get("role"),
+          wardUnit: formData.get("wardUnit"),
           approverUserId: formData.get("approverUserId"),
           password,
           confirmPassword,
@@ -89,7 +95,7 @@ export default function RequestAccessPage() {
     <main className="wh-auth-page">
       <aside className="wh-auth-visual">
         <div className="wh-auth-trust"><HeartPulse size={21} /><span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span></div>
-        <div className="wh-auth-title"><h1>3D NURSE IN CHARGE</h1><h2>Safety Briefing &amp; Handover</h2><p>Request access to join the Ward 3D team. The Super Admin you select will review your request.</p><div className="wh-wecare-mini">{["W", "E", "C", "A", "R", "E"].map((item, index) => <span key={index}>{item}</span>)}</div></div>
+        <div className="wh-auth-title"><h1>WARD 3D HANDOVER</h1><h2>NIC and DSU Safety Briefing &amp; Handover</h2><p>Choose your clinical section. The Super Admin for that section will review your request.</p><div className="wh-wecare-mini">{["W", "E", "C", "A", "R", "E"].map((item, index) => <span key={index}>{item}</span>)}</div></div>
         <small className="wh-auth-credit">Created by Theresa Nkansah · WECARE values</small>
       </aside>
 
@@ -128,13 +134,15 @@ export default function RequestAccessPage() {
                         <option value="Ward manager">Ward manager</option>
                       </select>
                     </label>
-                    <label>Ward
-                      <input value="Ward 3D" disabled />
+                    <label>Clinical section
+                      <select name="wardUnit" value={wardUnit} onChange={(event) => setWardUnit(event.target.value)} required>
+                        {WARD_UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                      </select>
                     </label>
                   </div>
-                  <label>Line manager / Super Admin approver
-                    <select name="approverUserId" required defaultValue="" disabled={approversLoading || approvers.length === 0}>
-                      <option value="" disabled>{approversLoading ? "Loading Super Admins…" : approvers.length ? "Select a Super Admin" : "No Super Admins available"}</option>
+                  <label>{wardUnit} Super Admin approver
+                    <select key={wardUnit} name="approverUserId" required defaultValue="" disabled={approversLoading || approvers.length === 0}>
+                      <option value="" disabled>{approversLoading ? `Loading ${wardUnit} Super Admins…` : approvers.length ? `Select a ${wardUnit} Super Admin` : `No active ${wardUnit} Super Admins available`}</option>
                       {approvers.map((approver) => <option key={approver.id} value={approver.id}>{approver.name}</option>)}
                     </select>
                   </label>

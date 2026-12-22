@@ -3,6 +3,7 @@ import { hashPassword } from "@/lib/authHelpers";
 import prisma from "@/lib/prisma";
 import { getWardUser, hasWardRole, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { isValidWardEmail } from "@/lib/wardEmail";
+import { normalizeWardUnit } from "@/lib/wardUnits";
 
 const requestedRoles = ["Ward staff", "NIC", "Ward manager"];
 
@@ -13,10 +14,11 @@ export async function GET(request) {
       return NextResponse.json({ error: "Only an authorised ward manager, admin or super admin can review access requests." }, { status: user ? 403 : 401 });
     }
 
-    const requestAssignments = [{ approverUserId: user.id }];
-    requestAssignments.push({ approverUserId: null });
+    const requestScope = hasWardRole(user, ["Admin"])
+      ? {}
+      : { OR: [{ approverUserId: user.id }, { approverUserId: null }] };
     const requests = await prisma.wardAccessRequest.findMany({
-      where: { status: "PENDING", OR: requestAssignments },
+      where: { wardUnit: user.wardUnit, status: "PENDING", ...requestScope },
       select: {
         id: true,
         name: true,
@@ -24,6 +26,7 @@ export async function GET(request) {
         email: true,
         requestedRole: true,
         ward: true,
+        wardUnit: true,
         approverName: true,
         approverUserId: true,
         status: true,
@@ -46,14 +49,15 @@ export async function POST(request) {
     const staffNumber = typeof body.staffNumber === "string" ? body.staffNumber.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const requestedRole = typeof body.role === "string" ? body.role.trim() : "";
+    const wardUnit = normalizeWardUnit(body.wardUnit);
     const approverUserId = typeof body.approverUserId === "string" ? body.approverUserId.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
 
-    if (!name || name.length > 120 || !staffNumber || staffNumber.length > 40 || !isValidWardEmail(email) || !approverUserId) {
-      return NextResponse.json({ error: "Enter a valid full name, staff number, email address and line manager." }, { status: 400 });
+    if (!name || name.length > 120 || !staffNumber || staffNumber.length > 40 || !isValidWardEmail(email) || !approverUserId || !wardUnit) {
+      return NextResponse.json({ error: "Enter a valid full name, staff number, email address, clinical section and line manager." }, { status: 400 });
     }
     if (!requestedRoles.includes(requestedRole)) {
-      return NextResponse.json({ error: "Select a valid Ward 3D role." }, { status: 400 });
+      return NextResponse.json({ error: "Select a valid Ward 3D role and clinical section." }, { status: 400 });
     }
     if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
       return NextResponse.json({ error: "Password must have at least 12 characters, upper and lower case, a number and a symbol." }, { status: 400 });
@@ -67,9 +71,9 @@ export async function POST(request) {
 
     const approver = await prisma.user.findUnique({
       where: { id: approverUserId },
-      select: { id: true, name: true, role: true, accountStatus: true },
+      select: { id: true, name: true, role: true, accountStatus: true, wardUnit: true },
     });
-    if (!approver || approver.accountStatus !== "ACTIVE" || normalizeWardRole(approver.role) !== "Super admin") {
+    if (!approver || approver.accountStatus !== "ACTIVE" || approver.wardUnit !== wardUnit || normalizeWardRole(approver.role) !== "Super admin") {
       return NextResponse.json({ error: "Select an active Super Admin to approve your request." }, { status: 400 });
     }
 
@@ -99,9 +103,9 @@ export async function POST(request) {
     const accessRequest = await prisma.$transaction(async (transaction) => {
       const currentApprover = await transaction.user.findUnique({
         where: { id: approverUserId },
-        select: { id: true, name: true, role: true, accountStatus: true },
+        select: { id: true, name: true, role: true, accountStatus: true, wardUnit: true },
       });
-      if (!currentApprover || currentApprover.accountStatus !== "ACTIVE" || normalizeWardRole(currentApprover.role) !== "Super admin") {
+      if (!currentApprover || currentApprover.accountStatus !== "ACTIVE" || currentApprover.wardUnit !== wardUnit || normalizeWardRole(currentApprover.role) !== "Super admin") {
         const error = new Error("The selected Super Admin is no longer available. Choose another approver.");
         error.status = 409;
         throw error;
@@ -113,6 +117,7 @@ export async function POST(request) {
         email,
         requestedRole,
         ward: "Ward 3D",
+        wardUnit,
         approverName: currentApprover.name,
         approverUserId: currentApprover.id,
         passwordHash,
@@ -153,7 +158,8 @@ export async function POST(request) {
           action: "Access requested",
           recordId: savedRequest.id,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
-          details: { requestedRole, ward: "Ward 3D", approverUserId: currentApprover.id },
+          wardUnit,
+          details: { requestedRole, ward: "Ward 3D", wardUnit, approverUserId: currentApprover.id },
         },
       });
       return savedRequest;

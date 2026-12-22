@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { normalizeWardRole } from "@/lib/wardAuth";
+import { normalizeWardUnit } from "@/lib/wardUnits";
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const wardUnit = normalizeWardUnit(new URL(request.url).searchParams.get("unit"));
+    if (!wardUnit) {
+      return NextResponse.json({ error: "Select a valid clinical section to load approvers." }, { status: 400 });
+    }
     const users = await prisma.user.findMany({
-      where: { accountStatus: "ACTIVE" },
+      where: { accountStatus: "ACTIVE", wardUnit },
       select: { id: true, name: true, role: true },
       orderBy: { name: "asc" },
     });

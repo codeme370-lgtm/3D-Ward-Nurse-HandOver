@@ -25,7 +25,7 @@ export async function POST(request) {
 
     if (!user || !user.password || !verifyPassword(password, user.password) || user.accountStatus !== 'ACTIVE' || !normalizeWardRole(user.role)) {
       await writeWardAudit({
-        user: user ? { id: user.id, email: user.email } : null,
+        user: user ? { id: user.id, email: user.email, wardUnit: user.wardUnit } : null,
         request,
         action: 'Failed sign-in',
         details: { email: normalizedEmail },

@@ -17,8 +17,13 @@ export async function POST(request) {
       return NextResponse.json({ error: "Enter the email address and staff ID registered to your account." }, { status: 400 });
     }
 
+    const account = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, name: true, role: true, updatedAt: true, staffNumber: true, accountStatus: true, wardUnit: true },
+    });
     const recentFailures = await prisma.wardAuditEvent.count({
       where: {
+        wardUnit: account?.wardUnit || "NIC",
         actorEmail: email,
         action: "Password reset lookup failed",
         createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
@@ -28,13 +33,10 @@ export async function POST(request) {
       return NextResponse.json({ error: "Too many unsuccessful attempts. Wait 15 minutes and try again." }, { status: 429 });
     }
 
-    const user = await prisma.user.findFirst({
-      where: { email, staffNumber, accountStatus: "ACTIVE" },
-      select: { id: true, email: true, name: true, role: true, updatedAt: true },
-    });
+    const user = account?.staffNumber === staffNumber && account.accountStatus === "ACTIVE" ? account : null;
     if (!user || !normalizeWardRole(user.role)) {
       await writeWardAudit({
-        user: { email },
+        user: { email, wardUnit: account?.wardUnit || "NIC" },
         request,
         action: "Password reset lookup failed",
         details: { email, staffNumber },
@@ -73,7 +75,7 @@ export async function PATCH(request) {
 
     const user = await prisma.user.findUnique({
       where: { id: challenge.userId },
-      select: { id: true, email: true, name: true, role: true, accountStatus: true, updatedAt: true },
+      select: { id: true, email: true, name: true, role: true, accountStatus: true, updatedAt: true, wardUnit: true },
     });
     if (
       !user

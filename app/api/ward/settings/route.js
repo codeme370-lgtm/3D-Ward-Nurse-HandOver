@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { DEFAULT_WARD_SETTINGS, getWardConfiguration } from "@/lib/wardDefaults";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { wardConfigurationKey } from "@/lib/wardUnits";
 
 export async function GET(request) {
   try {
@@ -12,7 +13,7 @@ export async function GET(request) {
     const isAdmin = hasWardRole(user, ["Admin"]) || user.wardRole === "Super admin";
     if (!isAdmin) {
       if (hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "IG auditor"])) {
-        const config = await getWardConfiguration(prisma, "data-retention", DEFAULT_WARD_SETTINGS);
+        const config = await getWardConfiguration(prisma, "data-retention", DEFAULT_WARD_SETTINGS, user.wardUnit);
         await writeWardAudit({ user, request, action: "Viewed settings" });
         return NextResponse.json({
           settings: {
@@ -23,14 +24,14 @@ export async function GET(request) {
       return NextResponse.json({ error: "You do not have permission to view data and retention settings." }, { status: user ? 403 : 401 });
     }
 
-    const config = await getWardConfiguration(prisma, "data-retention", DEFAULT_WARD_SETTINGS);
+    const config = await getWardConfiguration(prisma, "data-retention", DEFAULT_WARD_SETTINGS, user.wardUnit);
     const settings = { ...DEFAULT_WARD_SETTINGS, ...config.value };
     const cutoff = new Date();
     cutoff.setUTCFullYear(cutoff.getUTCFullYear() - settings.retentionYears);
     const [recordCount, dueCount, oldestExpiredRecord] = await Promise.all([
-      prisma.wardHandover.count(),
-      prisma.wardHandover.count({ where: { handoverDate: { lt: cutoff } } }),
-      prisma.wardHandover.findFirst({ where: { handoverDate: { lt: cutoff } }, orderBy: { handoverDate: "asc" }, select: { handoverDate: true } }),
+      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit } }),
+      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit, handoverDate: { lt: cutoff } } }),
+      prisma.wardHandover.findFirst({ where: { wardUnit: user.wardUnit, handoverDate: { lt: cutoff } }, orderBy: { handoverDate: "asc" }, select: { handoverDate: true } }),
     ]);
     await writeWardAudit({ user, request, action: "Viewed settings" });
     return NextResponse.json({
@@ -60,7 +61,8 @@ export async function PATCH(request) {
     if (!Number.isInteger(settings.autoLockMinutes) || settings.autoLockMinutes < 1 || settings.autoLockMinutes > 60) {
       return NextResponse.json({ error: "Automatic session lock must be between 1 and 60 minutes." }, { status: 400 });
     }
-    const current = await prisma.wardConfiguration.findUnique({ where: { key: "data-retention" } });
+    const key = wardConfigurationKey(user.wardUnit, "data-retention");
+    const current = await prisma.wardConfiguration.findUnique({ where: { key } });
     const version = (current?.version || 0) + 1;
     const savedSettings = {
       ...DEFAULT_WARD_SETTINGS,
@@ -69,8 +71,8 @@ export async function PATCH(request) {
       autoLockMinutes: settings.autoLockMinutes,
     };
     const config = await prisma.wardConfiguration.upsert({
-      where: { key: "data-retention" },
-      create: { key: "data-retention", value: savedSettings, version, updatedBy: user.id },
+      where: { key },
+      create: { key, value: savedSettings, version, updatedBy: user.id },
       update: { value: savedSettings, version, updatedBy: user.id },
     });
     await writeWardAudit({ user, request, action: "Settings changed", details: { key: "data-retention", version: config.version } });

@@ -3,6 +3,7 @@ import { hashPassword } from "@/lib/authHelpers";
 import { getConfiguredAdminEmails, verifySuperAdminSignupSecret } from "@/lib/superAdmin";
 import { isValidWardEmail } from "@/lib/wardEmail";
 import prisma from "@/lib/prisma";
+import { normalizeWardUnit } from "@/lib/wardUnits";
 
 export async function POST(request) {
   try {
@@ -19,11 +20,12 @@ export async function POST(request) {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const staffNumber = typeof body.staffNumber === "string" ? body.staffNumber.trim() : "";
     const staffRole = typeof body.staffRole === "string" ? body.staffRole.trim() : "";
+    const wardUnit = normalizeWardUnit(body.wardUnit);
     const password = typeof body.password === "string" ? body.password : "";
     const signupSecret = typeof body.signupSecret === "string" ? body.signupSecret : "";
 
-    if (!name || name.length > 120 || !isValidWardEmail(email) || !adminEmails.includes(email) || !staffNumber || staffNumber.length > 40 || !["NIC", "Ward staff"].includes(staffRole)) {
-      return NextResponse.json({ error: "Enter a valid name, one of the configured administrator emails, a staff ID and a clinical role." }, { status: 400 });
+    if (!name || name.length > 120 || !isValidWardEmail(email) || !adminEmails.includes(email) || !staffNumber || staffNumber.length > 40 || !["NIC", "Ward staff"].includes(staffRole) || !wardUnit) {
+      return NextResponse.json({ error: "Enter a valid name, one of the configured administrator emails, a staff ID, a clinical role and section." }, { status: 400 });
     }
     if (!verifySuperAdminSignupSecret(signupSecret)) {
       return NextResponse.json({ error: "The Super Admin setup secret is invalid." }, { status: 401 });
@@ -38,16 +40,17 @@ export async function POST(request) {
     const passwordHash = hashPassword(password);
     await prisma.$transaction(async (transaction) => {
       const createdUser = await transaction.user.create({
-        data: { name, email, staffNumber, staffRole, password: passwordHash, role: "Super admin", accountStatus: "ACTIVE" },
+        data: { name, email, staffNumber, staffRole, wardUnit, password: passwordHash, role: "Super admin", accountStatus: "ACTIVE" },
         select: { id: true },
       });
       await transaction.wardAuditEvent.create({
         data: {
           actorUserId: createdUser.id,
           actorEmail: email,
+          wardUnit,
           action: "Super Admin account created",
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
-          details: { email },
+          details: { email, wardUnit },
         },
       });
       return createdUser;

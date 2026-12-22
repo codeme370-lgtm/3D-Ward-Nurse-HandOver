@@ -15,6 +15,7 @@ export async function GET(request) {
 
     const registeredStaff = await prisma.user.findMany({
       where: {
+        wardUnit: user.wardUnit,
         accountStatus: "ACTIVE",
         OR: [
           { role: { in: staffRoles } },

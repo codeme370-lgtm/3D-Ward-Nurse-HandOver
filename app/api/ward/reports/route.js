@@ -23,7 +23,7 @@ export async function GET(request) {
 
     const filters = getReportFilters(new URL(request.url).searchParams);
     if (filters.error) return NextResponse.json({ error: filters.error }, { status: 400 });
-    const report = await buildWardReport(prisma, filters);
+    const report = await buildWardReport(prisma, { ...filters, wardUnit: user.wardUnit });
     await writeWardAudit({
       user,
       request,
@@ -50,12 +50,13 @@ export async function POST(request) {
       section: typeof body.section === "string" ? body.section : "All",
     }));
     if (filters.error) return NextResponse.json({ error: filters.error }, { status: 400 });
-    const report = await buildWardReport(prisma, filters);
+    const report = await buildWardReport(prisma, { ...filters, wardUnit: user.wardUnit });
     const csv = wardReportCsv(report);
     const event = await prisma.wardAuditEvent.create({
       data: {
         actorUserId: user.id,
         actorEmail: user.email,
+        wardUnit: user.wardUnit,
         action: "Exported",
         device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
         details: {

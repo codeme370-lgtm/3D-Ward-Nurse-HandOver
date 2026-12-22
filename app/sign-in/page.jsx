@@ -51,12 +51,12 @@ export default function SignInPage() {
         <div className="wh-modal-backdrop">
           <section className="wh-record-modal wh-super-admin-choice" role="dialog" aria-modal="true" aria-labelledby="wh-super-admin-choice-title">
             <div className="wh-panel-heading">
-              <div><p className="wh-eyebrow">WARD 3D · SUPER ADMIN</p><h2 id="wh-super-admin-choice-title">Choose your workspace</h2></div>
+              <div><p className="wh-eyebrow">WARD 3D · {user.wardUnit} SUPER ADMIN</p><h2 id="wh-super-admin-choice-title">Choose your {user.wardUnit} workspace</h2></div>
             </div>
-            <p className="wh-page-description">You can administer the system or use your clinical staff account to complete and receive handovers.</p>
+            <p className="wh-page-description">Your administrator and handover workspaces are limited to {user.wardUnit}. NIC and DSU records are kept separate.</p>
             <div className="wh-record-modal-actions">
-              <button type="button" className="wh-button secondary" onClick={() => chooseSuperAdminWorkspace("admin")}>Super Admin dashboard</button>
-              <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")} disabled={!hasClinicalProfile}>Ward handover forms</button>
+              <button type="button" className="wh-button secondary" onClick={() => chooseSuperAdminWorkspace("admin")}>{user.wardUnit} Super Admin dashboard</button>
+              <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")} disabled={!hasClinicalProfile}>Open {user.wardUnit} handover forms</button>
             </div>
             {!hasClinicalProfile && <p className="wh-auth-error" role="status">Add your unique staff ID and choose NIC or Ward staff in the Super Admin dashboard before opening the forms.</p>}
           </section>

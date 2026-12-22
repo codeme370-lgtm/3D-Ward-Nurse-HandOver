@@ -54,23 +54,23 @@ export async function GET(request) {
     const sevenDaysAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000);
     const [records, recentAudit, failedSignIns] = await Promise.all([
       prisma.wardHandover.findMany({
-        where: { handoverDate: { gte: sevenDaysAgo, lt: tomorrow } },
+        where: { wardUnit: user.wardUnit, handoverDate: { gte: sevenDaysAgo, lt: tomorrow } },
         select: { id: true, handoverDate: true, shift: true, status: true, payload: true, signedOffAt: true, nurseInChargeId: true, outgoingNicId: true },
         orderBy: [{ handoverDate: "desc" }, { shift: "asc" }],
       }),
       prisma.wardAuditEvent.findMany({
-        where: { createdAt: { gte: sevenDaysAgo } },
+        where: { wardUnit: user.wardUnit, createdAt: { gte: sevenDaysAgo } },
         select: { createdAt: true, actorUserId: true, actorEmail: true, action: true, recordId: true },
         orderBy: { createdAt: "desc" },
         take: 12,
       }),
       prisma.wardAuditEvent.count({
-        where: { action: "Failed sign-in", createdAt: { gte: sevenDaysAgo } },
+        where: { wardUnit: user.wardUnit, action: "Failed sign-in", createdAt: { gte: sevenDaysAgo } },
       }),
     ]);
 
     const userIds = [...new Set(records.flatMap((record) => [record.nurseInChargeId, record.outgoingNicId].filter(Boolean)))];
-    const wardUsers = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [];
+    const wardUsers = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds }, wardUnit: user.wardUnit }, select: { id: true, name: true } }) : [];
     const names = new Map(wardUsers.map((wardUser) => [wardUser.id, wardUser.name]));
     const normalizedRecords = records.map((record) => {
       const payload = record?.payload && typeof record.payload === "object" ? record.payload : parseJsonObject(record?.payload);
@@ -112,7 +112,7 @@ export async function GET(request) {
     });
     const activityUserIds = [...new Set(recentAudit.map((event) => event.actorUserId).filter(Boolean))];
     const activityUsers = activityUserIds.length
-      ? await prisma.user.findMany({ where: { id: { in: activityUserIds } }, select: { id: true, name: true } })
+      ? await prisma.user.findMany({ where: { id: { in: activityUserIds }, wardUnit: user.wardUnit }, select: { id: true, name: true } })
       : [];
     const activityNames = new Map(activityUsers.map((activityUser) => [activityUser.id, activityUser.name]));
     const recordShifts = new Map(normalizedRecords.map((record) => [record.id, record.shift]));

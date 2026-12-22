@@ -137,6 +137,7 @@ export default function SuperAdminManagementPage() {
   }
 
   async function handleSignOut() {
+    if (!window.confirm(`Are you sure you want to sign out of the ${user.wardUnit} Super Admin dashboard?`)) return;
     try {
       await signOut();
       router.replace("/sign-in");
@@ -149,14 +150,16 @@ export default function SuperAdminManagementPage() {
     return <main className="wh-app wh-super-admin-page"><p className="wh-super-admin-loading">Checking Super Admin access…</p></main>;
   }
 
+  const dashboardTitle = `${user.wardUnit} Super Admin Dashboard`;
+
   return (
     <main className="wh-app wh-super-admin-page">
       <header className="wh-topbar">
         <a className="wh-brand" href="/super-admin">
           <span className="wh-brand-mark"><ShieldCheck size={19} /></span>
-          <span><strong>Super Admin</strong><small>Ward 3D access control</small></span>
+          <span><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} access control</small></span>
         </a>
-        <div className="wh-topbar-title">Administrator management</div>
+        <div className="wh-topbar-title">{dashboardTitle}</div>
         <div className="wh-topbar-tools">
           <span className="wh-user-chip"><ShieldCheck size={16} /><span><strong>{user.name}</strong><small>Super admin</small></span></span>
           <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
@@ -166,7 +169,7 @@ export default function SuperAdminManagementPage() {
 
       <div className="wh-workspace wh-super-admin-workspace">
         <aside className={`wh-sidebar wh-super-admin-sidebar ${menuOpen ? "open" : ""}`}>
-          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D administration</small></Link>
+          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} administration</small></Link>
           <div className="wh-sidebar-heading">SUPER ADMIN</div>
           <Link className="wh-side-link" href="/super-admin" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Access requests</span></Link>
           <Link className="wh-side-link active" href="/super-admin/administrators" onClick={() => setMenuOpen(false)}><UserCog size={18} /><span>Administrators</span></Link>
@@ -182,7 +185,7 @@ export default function SuperAdminManagementPage() {
           <header className="wh-dashboard-header">
             <div>
               <h1>Administrator management</h1>
-              <p>Promote active nurses or manage Super Admin access. With more than two active admins, another must approve removals; with exactly two, removal is immediate. The last admin cannot be removed. Active Super Admins: {admins.length}.</p>
+              <p>Manage Super Admin access for {user.wardUnit}. With more than two active admins, another must approve removals; with exactly two, removal is immediate. The last admin cannot be removed. Active Super Admins: {admins.length}.</p>
             </div>
             <div className="wh-super-admin-header-actions">
               <button className="wh-button secondary compact" onClick={loadManagementData} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button>
