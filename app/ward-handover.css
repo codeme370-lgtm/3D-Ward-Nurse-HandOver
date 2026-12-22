@@ -1086,6 +1086,11 @@
   gap: 4px;
 }
 
+.wh-required-marker {
+  color: #b42318;
+  font-weight: 800;
+}
+
 .wh-structured-field > .wh-clinical-field-label .wh-clinical-icon {
   width: 15px;
   height: 15px;
@@ -4331,6 +4336,10 @@
   justify-content: flex-end;
   gap: 9px;
   padding-top: 16px;
+}
+
+.wh-clear-confirmation-actions {
+  flex-wrap: wrap;
 }
 
 @media (max-width: 1050px) {

@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import WardAppFooter from "./WardAppFooter";
 import WardClinicalIcon, { getWardConcernIconName, getWardFieldIconName } from "./WardClinicalIcon";
 import { ensureWardFormSection } from "@/lib/wardDefaults";
+import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
 import {
   Activity,
   AlertTriangle,
@@ -338,6 +339,36 @@ const initialForm = {
   checks: {},
   outgoingSigner: "",
   incomingSigner: "",
+};
+
+const formPageClearOptions = {
+  briefing: {
+    label: "Briefing form",
+    fields: [
+      "patients", "totalDsuPatients", "expected3FPatients", "expected3DPatients", "emptyBeds", "amber",
+      "queryDischarge", "confirmDischarge", "staffing", "news", "concerns", "concernNotes",
+      "equipmentUsed", "equipmentChecked", "equipmentNotes", "appointments", "appointmentNote",
+      "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference",
+      "escorts", "escortCategories", "mobility", ["mobilityDetails", "bedRest"],
+      ["mobilityDetails", "levelDuration"], ["mobilityDetails", "concern"], "flap", "checksFrequency",
+      "clinicalConcerns",
+    ],
+  },
+  specialist: {
+    label: "Surgical & Specialist form",
+    fields: [
+      ...Object.keys(initialForm.surgicalDetails).map((key) => ["surgicalDetails", key]),
+      ...Object.keys(initialForm.feedDetails).map((key) => ["feedDetails", key]),
+      ...Object.keys(initialForm.vascularDetails).map((key) => ["vascularDetails", key]),
+      ...Object.keys(initialForm.labDetails).map((key) => ["labDetails", key]),
+      ...Object.keys(initialForm.governanceDetails).map((key) => ["governanceDetails", key]),
+      ...Object.keys(initialForm.medicationDetails).map((key) => ["medicationDetails", key]),
+      "tta", "specificInstructions",
+      ...Object.keys(initialForm.transportDetails).map((key) => ["transportDetails", key]),
+      "additional",
+    ],
+  },
+  signoff: { label: "Ward Values & Sign-off form", fields: ["checks"] },
 };
 
 const initialFormConfig = {
@@ -742,11 +773,11 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
       <div className="wh-structured-fields">
         {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
           <div className="wh-structured-field" key={field.key}>
-            <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}</span>
+            <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}{field.showIf?.value === "Yes" && <span className="wh-required-marker" aria-hidden="true"> *</span>}</span>
             {field.checkboxOptions ? (
               <CheckboxChoices label={field.label} value={values[field.key] || ""} options={field.options} disabled={disabled} onChange={(value) => onChange(field.key, value)} />
             ) : field.multiline ? (
-              <textarea aria-label={field.label} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} rows={2} />
+              <textarea aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} rows={2} />
             ) : field.multiple ? (
               <span className={`wh-inline-checks ${field.vertical ? "vertical" : ""}`}>
                 {field.options.map((option) => {
@@ -772,12 +803,12 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
                 {disabled && values[field.key] === "NA" && <strong className="wh-form-na-value">NA</strong>}
               </span>
             ) : field.options ? (
-              <select aria-label={field.label} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled}>
+              <select aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled}>
                 <option value="">Select</option>
                 {field.options.map((option) => <option key={option}>{option}</option>)}
               </select>
             ) : (
-              <input aria-label={field.label} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} />
+              <input aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} />
             )}
           </div>
         ))}
@@ -925,8 +956,8 @@ export default function WardHandoverApp() {
     setForm((current) => ({ ...current, [section]: { ...current[section], [key]: value } }));
   }
 
-  function confirmAction(title, message, onConfirm) {
-    setConfirmationDialog({ title, message, onConfirm });
+  function confirmAction(title, message, onConfirm, options = {}) {
+    setConfirmationDialog({ title, message, onConfirm, ...options });
   }
 
   function proceedWithConfirmedAction() {
@@ -935,35 +966,55 @@ export default function WardHandoverApp() {
     onConfirm?.();
   }
 
-  function clearFormFields(fields, label = "this section") {
-    if (!canEditForm) return;
-    confirmAction(`Clear ${label}?`, "This change will be saved to the handover.", () => {
-      setForm((current) => {
-        const next = { ...current };
-        fields.forEach((field) => {
-          const path = Array.isArray(field) ? field : [field];
-          if (path.length === 1) {
-            next[path[0]] = initialForm[path[0]];
-            return;
-          }
-          const [section, key] = path;
-          next[section] = { ...next[section], [key]: initialForm[section][key] };
-        });
-        return next;
+  function proceedWithAlternativeAction() {
+    const onConfirm = confirmationDialog?.alternativeAction?.onConfirm;
+    setConfirmationDialog(null);
+    onConfirm?.();
+  }
+
+  function applyFormFieldClear(fields) {
+    setForm((current) => {
+      const next = { ...current };
+      fields.forEach((field) => {
+        const path = Array.isArray(field) ? field : [field];
+        if (path.length === 1) {
+          next[path[0]] = initialForm[path[0]];
+          return;
+        }
+        const [section, key] = path;
+        next[section] = { ...next[section], [key]: initialForm[section][key] };
       });
+      return next;
     });
   }
 
-  function clearEntireHandover() {
+  function applyEntireHandoverClear() {
     if (!canEditForm) return;
-    confirmAction("Clear the entire handover form?", "Date, shift and nurse details will be kept. All other form fields will be cleared and saved.", () => {
-      setForm((current) => ({
-        ...initialForm,
-        date: current.date,
-        shift: current.shift,
-        nic: current.nic,
-      }));
-    });
+    setForm((current) => ({
+      ...initialForm,
+      date: current.date,
+      shift: current.shift,
+      nic: current.nic,
+    }));
+  }
+
+  function clearFormFields(fields, label = "this section") {
+    if (!canEditForm) return;
+    confirmAction(
+      `Clear ${label}?`,
+      "Choose whether to clear only this section or the entire handover. Date, shift and nurse details will be kept. Changes will be saved.",
+      () => applyFormFieldClear(fields),
+      {
+        confirmLabel: `Clear only ${label}`,
+        alternativeAction: { label: "Clear entire form", onConfirm: applyEntireHandoverClear },
+      },
+    );
+  }
+
+  function clearCurrentForm() {
+    const formPage = formPageClearOptions[screen];
+    if (!formPage) return;
+    clearFormFields(formPage.fields, formPage.label);
   }
 
   function queueHandoverSave(recordId, payload) {
@@ -1160,6 +1211,12 @@ export default function WardHandoverApp() {
   }
 
   function openSignoffDialog() {
+    const missingFields = getMissingConditionalRequiredFields(form);
+    if (missingFields.length) {
+      setScreen(missingFields[0].screen);
+      notify(`Complete required fields before sign-off: ${missingFields.map((field) => field.label).join(", ")}.`);
+      return;
+    }
     setIncomingRecipientSearch("");
     setIncomingRecipientId("");
     setIncomingRecipientOptions([]);
@@ -1857,7 +1914,7 @@ export default function WardHandoverApp() {
                 ))}
               </div>
               {["briefing", "specialist", "signoff"].includes(screen) && (
-                <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearEntireHandover} disabled={!canEditForm}>
+                <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearCurrentForm} disabled={!canEditForm}>
                   <RotateCcw size={15} /> Clear entire form
                 </button>
               )}
@@ -2027,9 +2084,9 @@ export default function WardHandoverApp() {
                     <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["appointments", "appointmentNote", "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference", "escorts", "escortCategories", ["transportDetails", "hospitalTransport"], ["transportDetails", "reference"]], "Appointments / Transport")} /></div>
                     <div className="wh-structured-fields">
                       <div className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment</span><CheckboxChoices label="Internal appointment" value={form.appointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, appointments: value, ...(value !== "Yes" ? { appointmentNote: "" } : {}) })); }} /></div>
-                      {form.appointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment note</span><input aria-label="Internal appointment note" value={form.appointmentNote} onChange={(event) => updateForm("appointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
+                      {form.appointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment note<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="Internal appointment note" aria-required="true" required value={form.appointmentNote} onChange={(event) => updateForm("appointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
                       <div className="wh-structured-field"><span className="wh-clinical-field-label">External appointment</span><CheckboxChoices label="External appointment" value={form.externalAppointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, externalAppointments: value, ...(value !== "Yes" ? { externalAppointmentNote: "" } : {}) })); }} /></div>
-                      {form.externalAppointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">External appointment note</span><input aria-label="External appointment note" value={form.externalAppointmentNote} onChange={(event) => updateForm("externalAppointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
+                      {form.externalAppointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">External appointment note<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="External appointment note" aria-required="true" required value={form.externalAppointmentNote} onChange={(event) => updateForm("externalAppointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
                     </div>
                     <div className="wh-structured-fields">
                       <div className="wh-structured-field">
@@ -2038,15 +2095,15 @@ export default function WardHandoverApp() {
                           setForm((current) => ({ ...current, transport: value, ...(value !== "Yes" ? { transportName: "", transportReference: "" } : {}) }));
                         }} />
                       </div>
-                      {form.transport === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference</span><input aria-label="Transport reference" value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>}
+                      {form.transport === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference<span className="wh-required-marker" aria-hidden="true"> *</span></span><input aria-label="Transport reference" aria-required="true" required value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>}
                       <div className="wh-structured-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="escort" size={16} />Escorts required</span>
                         <CheckboxChoices label="Escorts required" value={form.escorts} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
                           setForm((current) => ({ ...current, escorts: value, ...(value !== "Yes" ? { escortCategories: [] } : {}) }));
                         }} />
                       </div>
-                      {form.escorts === "Yes" && <div className="wh-structured-field wh-escort-categories">
-                        <span className="wh-clinical-field-label">Escort categories</span>
+                      {form.escorts === "Yes" && <div className="wh-structured-field wh-escort-categories" role="group" aria-required="true">
+                        <span className="wh-clinical-field-label">Escort categories<span className="wh-required-marker" aria-hidden="true"> *</span></span>
                         <CheckboxChoices label="Escort category" value={Array.isArray(form.escortCategories) ? form.escortCategories[0] || "" : form.escortCategories} options={["RN", "RMN", "HCA"]} disabled={!canEditForm} onChange={(value) => updateForm("escortCategories", value ? [value] : [])} />
                       </div>}
                     </div>
@@ -2683,9 +2740,16 @@ export default function WardHandoverApp() {
               <div><p className="wh-eyebrow">WARD 3D · CONFIRM ACTION</p><h2 id="wh-action-confirmation-title">{confirmationDialog.title}</h2></div>
             </div>
             <p id="wh-action-confirmation-description" className="wh-page-description">{confirmationDialog.message}</p>
-            <div className="wh-record-modal-actions">
-              <button type="button" className="wh-button secondary" autoFocus onClick={() => setConfirmationDialog(null)}>No, cancel</button>
-              <button type="button" className="wh-button primary" onClick={proceedWithConfirmedAction}>Yes, proceed</button>
+            <div className={`wh-record-modal-actions ${confirmationDialog.alternativeAction ? "wh-clear-confirmation-actions" : ""}`}>
+              <button type="button" className="wh-button secondary" autoFocus onClick={() => setConfirmationDialog(null)}>Cancel</button>
+              <button type="button" className={`wh-button ${confirmationDialog.alternativeAction ? "secondary" : "primary"}`} onClick={proceedWithConfirmedAction}>
+                {confirmationDialog.confirmLabel || "Yes, proceed"}
+              </button>
+              {confirmationDialog.alternativeAction && (
+                <button type="button" className="wh-button danger" onClick={proceedWithAlternativeAction}>
+                  {confirmationDialog.alternativeAction.label}
+                </button>
+              )}
             </div>
           </section>
         </div>

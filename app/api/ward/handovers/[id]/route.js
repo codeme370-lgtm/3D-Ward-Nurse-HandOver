@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardOperationalRole, getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
 const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
@@ -186,6 +187,12 @@ export async function POST(request, { params }) {
     }
     if (record.status !== "IN_PROGRESS") {
       return NextResponse.json({ error: "This handover has already been signed off and locked." }, { status: 409 });
+    }
+    const missingFields = getMissingConditionalRequiredFields(jsonObject(record.payload));
+    if (missingFields.length) {
+      return NextResponse.json({
+        error: `Complete required fields before sign-off: ${missingFields.map((field) => field.label).join(", ")}.`,
+      }, { status: 400 });
     }
 
     const incoming = await prisma.user.findFirst({
