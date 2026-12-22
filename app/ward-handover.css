@@ -307,13 +307,29 @@
 .wh-nurse-tabs {
   display: flex;
   min-height: 47px;
-  align-items: end;
+  align-items: stretch;
   gap: 5px;
+  overflow: hidden;
   background: #e9eef8;
   padding: 8px 18px 0;
 }
 
-.wh-nurse-tabs button {
+.wh-nurse-tab-list {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: end;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wh-nurse-tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+.wh-nurse-tab-list button {
+  flex: 0 0 auto;
   min-height: 34px;
   border: 0;
   border-radius: 8px 8px 0 0;
@@ -324,9 +340,18 @@
   font-weight: 700;
 }
 
-.wh-nurse-tabs button.active {
+.wh-nurse-tab-list button.active {
   background: var(--wh-blue);
   color: #fff;
+}
+
+.wh-clear-entire-form {
+  flex: 0 0 auto;
+  align-self: center;
+  min-height: 34px;
+  margin: 0 0 0 8px;
+  padding: 0 11px;
+  white-space: nowrap;
 }
 
 .wh-main {
@@ -4571,14 +4596,22 @@
   }
   .wh-nurse-tabs {
     min-height: 43px;
-    overflow-x: auto;
+    overflow: hidden;
     gap: 3px;
     padding: 7px 8px 0;
   }
-  .wh-nurse-tabs button {
+  .wh-nurse-tab-list {
+    gap: 3px;
+  }
+  .wh-nurse-tab-list button {
     min-height: 34px;
-    flex: 0 0 auto;
     padding: 0 11px;
+    font-size: 10px;
+  }
+  .wh-clear-entire-form {
+    min-height: 32px;
+    margin-left: 4px;
+    padding: 0 8px;
     font-size: 10px;
   }
   .wh-cover-hero {

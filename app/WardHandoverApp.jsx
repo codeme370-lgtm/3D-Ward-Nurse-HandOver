@@ -1851,9 +1851,16 @@ export default function WardHandoverApp() {
         <section className={`wh-content ${isAdmin ? "admin-content" : ""} ${adminWorkspace ? "wh-dashboard-content wh-super-admin-content" : ""}`}>
           {!isAdmin && (
             <nav className="wh-nurse-tabs" aria-label="Handover sections">
-              {nurseScreens.map(({ id, label }) => (
-                <button key={id} className={screen === id ? "active" : ""} onClick={() => setScreen(id)}>{label}</button>
-              ))}
+              <div className="wh-nurse-tab-list">
+                {nurseScreens.map(({ id, label }) => (
+                  <button key={id} className={screen === id ? "active" : ""} onClick={() => setScreen(id)}>{label}</button>
+                ))}
+              </div>
+              {["briefing", "specialist", "signoff"].includes(screen) && (
+                <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearEntireHandover} disabled={!canEditForm}>
+                  <RotateCcw size={15} /> Clear entire form
+                </button>
+              )}
             </nav>
           )}
 
@@ -2094,7 +2101,7 @@ export default function WardHandoverApp() {
                     <StructuredFields fields={[{ key: "flap", label: "FLAP – IGAP" }, { key: "checksFrequency", label: "Checks Frequency" }, { key: "clinicalConcerns", label: "Concerns" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} />
                   </article>
                 </div>
-                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> Cover</button><button className="wh-button secondary" onClick={clearEntireHandover} disabled={!canEditForm}><RotateCcw size={15} /> Clear entire form</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
+                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> Cover</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
               </section>
             )}
 
@@ -2265,7 +2272,7 @@ export default function WardHandoverApp() {
                     <TextAreaField label="Additional handover notes" value={form.additional} onChange={(event) => updateForm("additional", event.target.value)} disabled={!canEditForm} placeholder="Bed number and information needed by the next shift" rows={10} />
                   </article>
                 </div>
-                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("briefing")}><ArrowLeft size={17} /> Briefing</button><button className="wh-button secondary" onClick={clearEntireHandover} disabled={!canEditForm}><RotateCcw size={15} /> Clear entire form</button><button className="wh-button primary" onClick={() => setScreen("signoff")}>Ward values &amp; sign-off <ArrowRight size={17} /></button></div>
+                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("briefing")}><ArrowLeft size={17} /> Briefing</button><button className="wh-button primary" onClick={() => setScreen("signoff")}>Ward values &amp; sign-off <ArrowRight size={17} /></button></div>
               </section>
             )}
 
@@ -2305,7 +2312,6 @@ export default function WardHandoverApp() {
                   <div>
                     <button className="wh-button primary" disabled={!canSignOffHandover || saving} onClick={openSignoffDialog}>{isLocked ? "Handover signed off" : saving ? "Signing off…" : "Sign off & complete handover"}</button>
                     <button className="wh-button secondary" disabled={!isLocked} onClick={() => downloadHandoverPdf(activeRecord)}><Printer size={16} /> Print / Save PDF</button>
-                    <button className="wh-button secondary" disabled={!canEditForm} onClick={clearEntireHandover}><RotateCcw size={15} /> Clear entire form</button>
                   </div>
                 </div>
               </section>
