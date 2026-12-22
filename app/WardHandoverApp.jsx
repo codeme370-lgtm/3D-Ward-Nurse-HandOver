@@ -296,6 +296,9 @@ const initialForm = {
   shift: "Early",
   nic: "",
   patients: "",
+  totalDsuPatients: "",
+  expected3FPatients: "",
+  expected3DPatients: "",
   emptyBeds: "",
   amber: "",
   queryDischarge: "",
@@ -308,7 +311,9 @@ const initialForm = {
   equipmentChecked: "",
   equipmentNotes: "",
   appointments: "",
+  appointmentNote: "",
   externalAppointments: "",
+  externalAppointmentNote: "",
   transport: "",
   transportName: "",
   transportReference: "",
@@ -318,7 +323,7 @@ const initialForm = {
   mobilityDetails: { bedRest: "", levelDuration: "", concern: "" },
   surgicalDetails: { nbm: "", imaging: "", emergencyTheatre: "", tci: "", tciName: "", tciMrn: "" },
   labDetails: { preOpBlood: "", postOpBlood: "", generalBlood: "", bloodProduct: "", ivInfusion: "" },
-  governanceDetails: { complaint: "", incidentReport: "", datixReference: "", idhPoc: "" },
+  governanceDetails: { complaint: "", complaintNote: "", incidentReport: "", datixReference: "", incidentNote: "", idhPoc: "", idhPocNote: "" },
   vascularDetails: { cvc: "", picc: "", note: "" },
   feedDetails: { ng: "", nj: "", rig: "", tpn: "", peg: "", jTube: "", note: "" },
   medicationDetails: { cdSchedule3: "", note: "" },
@@ -337,13 +342,18 @@ const initialForm = {
 const initialFormConfig = {
   version: 1,
   concerns: concernTypes.map((label, index) => ({ id: `concern-${index + 1}`, label, enabled: true })),
-  sections: ["Patient & Staffing Overview", "Unwell / Deteriorating (NEWS)", "Clinical & Safeguarding Concerns", "Equipment & Safety Checks", "Appointments / Transport", "Mobility / Surgical Instructions", "Pre & Post Surgery", "Labs & Infusion", "Governance & Safety", "Vascular Access", "External Feed", "Medications & Discharges", "TTA"].map((label, index) => ({ id: `section-${index + 1}`, label, enabled: true })),
+  sections: ["Patient & Staffing Overview", "Unwell / Deteriorating (NEWS)", "Clinical & Safeguarding Concerns", "Equipment & Safety Checks", "Appointments / Transport", "Mobility / Surgical Instructions", "Pre & Post Surgery", "Labs & Infusion", "Governance & Safety", "External Feed", "Vascular Access", "Medications & CD and Schedules 3", "TTA"].map((label, index) => ({ id: `section-${index + 1}`, label, enabled: true })),
   shifts: ["Early", "Late", "Night"],
   wards: ["3D"],
 };
 
 function withCardiacArrestConcern(config) {
-  const configWithVascularAccess = ensureWardFormSection(config, "Vascular Access");
+  const sections = Array.isArray(config?.sections) ? config.sections.map((section) => (
+    section?.label === "Medications & Discharges"
+      ? { ...section, label: "Medications & CD and Schedules 3" }
+      : section
+  )) : config?.sections;
+  const configWithVascularAccess = ensureWardFormSection({ ...config, sections }, "Vascular Access");
   const concerns = Array.isArray(config?.concerns) ? config.concerns : [];
   if (concerns.some((item) => item.label?.trim().toLowerCase() === "cardiac arrest")) return configWithVascularAccess;
   const dnarIndex = concerns.findIndex((item) => item.label?.trim().toLowerCase() === "dnar");
@@ -522,19 +532,26 @@ function formatHandover(record) {
 function getHandoverDetailRows(payload) {
   const rows = [];
   const labels = {
+    totalDsuPatients: "Total DSU Patients",
+    expected3FPatients: "Expected 3F Patients",
+    expected3DPatients: "Expected 3D Patients",
     equipmentUsed: "Resuscitation trolley used",
     equipmentChecked: "Trolley checked and sealed",
     equipmentNotes: "Equipment issue / location",
     appointments: "Internal appointment",
+    appointmentNote: "Internal appointment note",
     externalAppointments: "External appointment",
-    transport: "Transport",
+    externalAppointmentNote: "External appointment note",
+    transport: "Transport required",
     escorts: "Escorts",
     tta: "TTAs outstanding",
     additional: "Additional handover notes",
     queryDischarge: "Query Discharge",
     confirmDischarge: "Confirm Discharge",
-    transportName: "Transport name",
+    transportName: "Transport name (legacy)",
     transportReference: "Transport reference",
+    governanceDetails: "Governance & Safety",
+    medicationDetails: "Medications & CD and Schedules 3",
   };
   const checkLabels = {
     newsPatientsDiscussed: "NEWS patients discussed",
@@ -712,10 +729,14 @@ function CheckboxChoices({ label, value, options, disabled, onChange }) {
   );
 }
 
-function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, tone = "blue", className = "", hidden = false, leadingVisual = null }) {
+function SectionClearButton({ onClick, disabled }) {
+  return <button type="button" className="wh-clear-section" onClick={onClick} disabled={disabled}><RotateCcw size={13} /> Clear</button>;
+}
+
+function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, onClear, tone = "blue", className = "", hidden = false, leadingVisual = null }) {
   return (
     <article className={`wh-panel wh-reference-panel ${className}`} hidden={hidden}>
-      <div className="wh-panel-heading"><span className={`wh-heading-icon ${tone}`}>{typeof Icon === "string" ? <WardClinicalIcon name={Icon} size={18} /> : <Icon size={18} />}</span><div><h2>{title}</h2><p>{caption}</p></div></div>
+      <div className="wh-panel-heading"><span className={`wh-heading-icon ${tone}`}>{typeof Icon === "string" ? <WardClinicalIcon name={Icon} size={18} /> : <Icon size={18} />}</span><div><h2>{title}</h2><p>{caption}</p></div>{onClear && <SectionClearButton onClick={onClear} disabled={disabled} />}</div>
       {leadingVisual && <div className="wh-structured-leading-visual" aria-hidden="true">{leadingVisual}</div>}
       <div className="wh-structured-fields">
         {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
@@ -723,6 +744,8 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
             <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}</span>
             {field.checkboxOptions ? (
               <CheckboxChoices label={field.label} value={values[field.key] || ""} options={field.options} disabled={disabled} onChange={(value) => onChange(field.key, value)} />
+            ) : field.multiline ? (
+              <textarea aria-label={field.label} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} rows={2} />
             ) : field.multiple ? (
               <span className={`wh-inline-checks ${field.vertical ? "vertical" : ""}`}>
                 {field.options.map((option) => {
@@ -807,7 +830,6 @@ export default function WardHandoverApp() {
   const [reportSection, setReportSection] = useState("All");
   const [formConfig, setFormConfig] = useState(initialFormConfig);
   const [publishedFormConfig, setPublishedFormConfig] = useState(initialFormConfig);
-  const [escortCategories, setEscortCategories] = useState([]);
   const [formConfigHistory, setFormConfigHistory] = useState([]);
   const [hasFormDraft, setHasFormDraft] = useState(false);
   const [retentionSettings, setRetentionSettings] = useState(initialRetentionSettings);
@@ -827,6 +849,7 @@ export default function WardHandoverApp() {
   const [loadingScreen, setLoadingScreen] = useState(false);
   const [inactivitySecondsLeft, setInactivitySecondsLeft] = useState(null);
   const [signoffDialogOpen, setSignoffDialogOpen] = useState(false);
+  const [confirmationDialog, setConfirmationDialog] = useState(null);
   const [incomingRecipientSearch, setIncomingRecipientSearch] = useState("");
   const [incomingRecipientId, setIncomingRecipientId] = useState("");
   const [incomingRecipientOptions, setIncomingRecipientOptions] = useState([]);
@@ -848,7 +871,7 @@ export default function WardHandoverApp() {
     : role === "Ward manager"
       ? managerScreens
       : role === "Ward staff"
-        ? nurseScreens.filter(({ id }) => id !== "history")
+        ? nurseScreens
       : ["Admin", "Super admin"].includes(role)
         ? adminScreens
         : role === "IG auditor"
@@ -857,7 +880,6 @@ export default function WardHandoverApp() {
   const adminWorkspace = isAdmin && activeScreens.some(({ id }) => id === screen);
   const isLocked = activeRecord?.status === "SIGNED_OFF";
   const activeHandoverFormConfig = withCardiacArrestConcern(activeRecord?.payload?.formConfigSnapshot || formConfig);
-  const selectedEscortCategories = Array.isArray(form.escortCategories) ? form.escortCategories : [];
   const pendingCount = accessRequests.length;
   const filteredRecords = records;
   const groupedHistory = useMemo(() => groupHandoversByDate(records), [records]);
@@ -899,6 +921,47 @@ export default function WardHandoverApp() {
 
   function updateNestedForm(section, key, value) {
     setForm((current) => ({ ...current, [section]: { ...current[section], [key]: value } }));
+  }
+
+  function confirmAction(title, message, onConfirm) {
+    setConfirmationDialog({ title, message, onConfirm });
+  }
+
+  function proceedWithConfirmedAction() {
+    const onConfirm = confirmationDialog?.onConfirm;
+    setConfirmationDialog(null);
+    onConfirm?.();
+  }
+
+  function clearFormFields(fields, label = "this section") {
+    if (!canEditForm) return;
+    confirmAction(`Clear ${label}?`, "This change will be saved to the handover.", () => {
+      setForm((current) => {
+        const next = { ...current };
+        fields.forEach((field) => {
+          const path = Array.isArray(field) ? field : [field];
+          if (path.length === 1) {
+            next[path[0]] = initialForm[path[0]];
+            return;
+          }
+          const [section, key] = path;
+          next[section] = { ...next[section], [key]: initialForm[section][key] };
+        });
+        return next;
+      });
+    });
+  }
+
+  function clearEntireHandover() {
+    if (!canEditForm) return;
+    confirmAction("Clear the entire handover form?", "Date, shift and nurse details will be kept. All other form fields will be cleared and saved.", () => {
+      setForm((current) => ({
+        ...initialForm,
+        date: current.date,
+        shift: current.shift,
+        nic: current.nic,
+      }));
+    });
   }
 
   function queueHandoverSave(recordId, payload) {
@@ -1296,6 +1359,23 @@ export default function WardHandoverApp() {
     }
   }
 
+  function deleteHandover(record) {
+    if (record.nurseInChargeId !== user?.id || record.rawStatus !== "IN_PROGRESS") return;
+    confirmAction("Delete this in-progress handover?", "This permanently deletes your handover and cannot be undone.", async () => {
+      try {
+        await wardApi(`/api/ward/handovers/${record.id}`, { method: "DELETE" });
+        setRecords((current) => current.filter((item) => item.id !== record.id));
+        setRecordPagination((current) => {
+          const total = Math.max(0, current.total - 1);
+          return { ...current, total, pages: Math.ceil(total / current.pageSize) };
+        });
+        notify("In-progress handover deleted.");
+      } catch (error) {
+        notify(error.message);
+      }
+    });
+  }
+
   const ownsActiveHandover = activeRecord?.nurseInChargeId === user?.id;
   const canEditForm = ["NIC", "Ward staff", "All access"].includes(role)
     && Boolean(activeRecord)
@@ -1372,17 +1452,6 @@ export default function WardHandoverApp() {
   }, [authLoading, user?.id, role]);
 
   useEffect(() => {
-    if (authLoading || !user || !["NIC", "Ward staff", "All access"].includes(role)) return undefined;
-    let cancelled = false;
-    wardApi("/api/ward/escort-categories")
-      .then((data) => {
-        if (!cancelled) setEscortCategories(data.categories || []);
-      })
-      .catch((error) => { if (!cancelled) notify(error.message); });
-    return () => { cancelled = true; };
-  }, [authLoading, user?.id, role]);
-
-  useEffect(() => {
     if (authLoading || !user) return undefined;
     let cancelled = false;
     wardApi("/api/ward/settings")
@@ -1442,8 +1511,9 @@ export default function WardHandoverApp() {
             setRetentionSettings({ ...initialRetentionSettings, ...data.settings });
             setRetentionSummary(data);
           }
-        } else if (screen === "history" && ["NIC", "All access"].includes(role)) {
-          const data = await wardApi(`/api/ward/handovers?limit=250&page=${historyPage}`);
+        } else if (screen === "history" && ["NIC", "Ward staff", "All access"].includes(role)) {
+          const mine = role === "Ward staff" ? "&mine=true&status=IN_PROGRESS" : "";
+          const data = await wardApi(`/api/ward/handovers?limit=250&page=${historyPage}${mine}`);
           if (!cancelled) {
             setRecords((data.records || []).map(formatHandover));
             setRecordPagination(data.pagination || { page: historyPage, pageSize: 250, total: 0, pages: 0 });
@@ -1808,13 +1878,13 @@ export default function WardHandoverApp() {
             </header>
           )}
           <div className={`wh-main ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
-            {screen === "history" && ["NIC", "All access"].includes(role) && (
+            {screen === "history" && ["NIC", "Ward staff", "All access"].includes(role) && (
               <section className="wh-history-page">
                 <header className="wh-history-heading">
                   <div>
                     <p className="wh-eyebrow">WARD 3D · READ ONLY</p>
                     <h1>Handover history</h1>
-                    <p>Browse past handovers by year, month and day. Select a row to view or print the completed form.</p>
+                    <p>{role === "Ward staff" ? "View your in-progress handovers. Only a handover you started can be deleted." : "Browse past handovers by year, month and day. Select a row to view or print the completed form."}</p>
                   </div>
                 </header>
                 <article className="wh-panel wh-history-panel">
@@ -1824,17 +1894,17 @@ export default function WardHandoverApp() {
                   </div>
                   <div className="wh-table-wrap">
                     <table className="wh-table wh-history-table">
-                      <thead><tr><th>SHIFT</th><th>NURSE IN CHARGE</th><th>HANDED OVER TO</th><th>STATUS</th><th>FORM</th></tr></thead>
+                      <thead><tr><th>SHIFT</th><th>NURSE IN CHARGE</th><th>HANDED OVER TO</th><th>STATUS</th><th>FORM</th><th>ACTIONS</th></tr></thead>
                       <tbody>
                         {groupedHistory.map((yearGroup) => (
                           <Fragment key={yearGroup.year}>
-                            <tr className="wh-history-group year"><th colSpan={5}>{yearGroup.year}</th></tr>
+                            <tr className="wh-history-group year"><th colSpan={6}>{yearGroup.year}</th></tr>
                             {yearGroup.months.map((monthGroup) => (
                               <Fragment key={`${yearGroup.year}-${monthGroup.month}`}>
-                                <tr className="wh-history-group month"><th colSpan={5}>{monthGroup.month}</th></tr>
+                                <tr className="wh-history-group month"><th colSpan={6}>{monthGroup.month}</th></tr>
                                 {monthGroup.days.map((dayGroup) => (
                                   <Fragment key={`${yearGroup.year}-${monthGroup.month}-${dayGroup.date}`}>
-                                    <tr className="wh-history-group day"><th colSpan={5}>{dayGroup.date}</th></tr>
+                                    <tr className="wh-history-group day"><th colSpan={6}>{dayGroup.date}</th></tr>
                                     {dayGroup.records.map((record) => (
                                       <tr
                                         key={record.id}
@@ -1854,6 +1924,7 @@ export default function WardHandoverApp() {
                                         <td>{record.incomingNicName || record.payload?.incomingSigner || "Pending"}</td>
                                         <td><span className={`wh-record-state ${record.rawStatus === "SIGNED_OFF" ? "signed" : "pending"}`}>{record.rawStatus === "SIGNED_OFF" ? "Signed off" : "In progress"}</span></td>
                                         <td><button className="wh-button secondary compact" onClick={(event) => { event.stopPropagation(); openRecord(record); }}>View form</button></td>
+                                        <td>{record.rawStatus === "IN_PROGRESS" && record.nurseInChargeId === user?.id && <button className="wh-button danger compact" onClick={(event) => { event.stopPropagation(); deleteHandover(record); }}>Delete</button>}</td>
                                       </tr>
                                     ))}
                                   </Fragment>
@@ -1881,22 +1952,25 @@ export default function WardHandoverApp() {
               <section className="wh-reference-form wh-briefing-page">
                 <div className="wh-form-grid wh-briefing-grid">
                   <article className="wh-panel wh-briefing-overview" hidden={!isFormSectionEnabled("Patient & Staffing Overview")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon teal"><BedDouble size={18} /></span><div><h2>Patient &amp; staffing overview</h2><p>Use counts and bed numbers, never patient names.</p></div></div>
+                    <div className="wh-panel-heading"><span className="wh-heading-icon teal"><BedDouble size={18} /></span><div><h2>Patient &amp; staffing overview</h2><p>Use counts and bed numbers, never patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["totalDsuPatients", "expected3FPatients", "expected3DPatients", "patients", "emptyBeds", "amber", "queryDischarge", "confirmDischarge", "staffing"], "Patient & staffing overview")} /></div>
                     <div className="wh-grid-4">
-                      <Field label="Patients on ward" icon="people" type="number" value={form.patients} onChange={(e) => updateForm("patients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Empty beds" icon="bed" type="number" value={form.emptyBeds} onChange={(e) => updateForm("emptyBeds", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Amber Patients" icon="warning" type="number" value={form.amber} onChange={(e) => updateForm("amber", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Query Discharge" icon="discharge" type="number" value={form.queryDischarge} onChange={(e) => updateForm("queryDischarge", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Confirm Discharge" icon="discharge" type="number" value={form.confirmDischarge} onChange={(e) => updateForm("confirmDischarge", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Total DSU Patients" type="number" value={form.totalDsuPatients} onChange={(e) => updateForm("totalDsuPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Expected 3F Patients" type="number" value={form.expected3FPatients} onChange={(e) => updateForm("expected3FPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Expected 3D Patients" type="number" value={form.expected3DPatients} onChange={(e) => updateForm("expected3DPatients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Patients on Ward" type="number" value={form.patients} onChange={(e) => updateForm("patients", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Empty beds" type="number" value={form.emptyBeds} onChange={(e) => updateForm("emptyBeds", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Amber Patients" type="number" value={form.amber} onChange={(e) => updateForm("amber", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Query Discharge" type="number" value={form.queryDischarge} onChange={(e) => updateForm("queryDischarge", e.target.value)} disabled={!canEditForm} min="0" />
+                      <Field label=": Confirm Discharge" type="number" value={form.confirmDischarge} onChange={(e) => updateForm("confirmDischarge", e.target.value)} disabled={!canEditForm} min="0" />
                     </div>
-                    <div className="wh-field-spaced"><TextAreaField label="Staffing concerns or skill mix" icon="people" value={form.staffing} onChange={(e) => updateForm("staffing", e.target.value)} disabled={!canEditForm} placeholder="Record staffing pressures, enhanced observations or support required." /></div>
+                    <div className="wh-field-spaced"><TextAreaField label=": Staffing concerns or skill mix" icon="people" value={form.staffing} onChange={(e) => updateForm("staffing", e.target.value)} disabled={!canEditForm} placeholder="Record staffing pressures, enhanced observations or support required." /></div>
                   </article>
                   <article className="wh-panel wh-briefing-news" hidden={!isFormSectionEnabled("Unwell / Deteriorating (NEWS)")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon amber"><WardClinicalIcon name="warning" size={18} /></span><div><h2>High Mean Score / Deteriorating &amp; Patient Requiring Attention</h2><p>Identify patients by bed number only.</p></div></div>
+                    <div className="wh-panel-heading"><span className="wh-heading-icon amber"><WardClinicalIcon name="warning" size={18} /></span><div><h2>NEWS Score / Deteriorating &amp; Patient Requiring Attention</h2><p>Identify patients by bed number only.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["news"], "NEWS score section")} /></div>
                     <div className="wh-news-entry"><span className="wh-news-warning-icon" role="img" aria-label="Warning"><span>!</span></span><TextAreaField label="Bed number, NEWS score and action" value={form.news} onChange={(e) => updateForm("news", e.target.value)} disabled={!canEditForm} placeholder="e.g. Bed 12 · NEWS 5 · Medical review requested" /></div>
                   </article>
                   <article className="wh-panel wh-briefing-equipment" hidden={!isFormSectionEnabled("Equipment & Safety Checks")}>
-                    <div className="wh-equipment-banner">EQUIPMENT &amp; SAFETY CHECKS</div>
+                    <div className="wh-equipment-banner">EQUIPMENT &amp; SAFETY CHECKS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["equipmentUsed", "equipmentChecked", "equipmentNotes"], "Equipment & Safety Checks")} /></div>
                     <div className="wh-equipment-body">
                       <div className="wh-equipment-illustration" role="img" aria-label="Resuscitation trolley">
                         <svg viewBox="0 0 110 110" aria-hidden="true">
@@ -1939,40 +2013,35 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <article className="wh-panel wh-briefing-appointments" hidden={!isFormSectionEnabled("Appointments / Transport")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div></div>
-                    <StructuredFields fields={[{ key: "appointments", label: "Internal appointment" }, { key: "externalAppointments", label: "External appointment" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} />
+                    <div className="wh-panel-heading"><span className="wh-heading-icon blue"><WardClinicalIcon name="calendar" size={18} /></span><div><h2>Appointments / transport</h2><p>Plans and escort requirements.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["appointments", "appointmentNote", "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference", "escorts", "escortCategories", ["transportDetails", "hospitalTransport"], ["transportDetails", "reference"]], "Appointments / Transport")} /></div>
+                    <div className="wh-structured-fields">
+                      <div className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment</span><CheckboxChoices label="Internal appointment" value={form.appointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, appointments: value, ...(value !== "Yes" ? { appointmentNote: "" } : {}) })); }} /></div>
+                      {form.appointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Internal appointment note</span><input aria-label="Internal appointment note" value={form.appointmentNote} onChange={(event) => updateForm("appointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
+                      <div className="wh-structured-field"><span className="wh-clinical-field-label">External appointment</span><CheckboxChoices label="External appointment" value={form.externalAppointments} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => { setForm((current) => ({ ...current, externalAppointments: value, ...(value !== "Yes" ? { externalAppointmentNote: "" } : {}) })); }} /></div>
+                      {form.externalAppointments === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">External appointment note</span><input aria-label="External appointment note" value={form.externalAppointmentNote} onChange={(event) => updateForm("externalAppointmentNote", event.target.value)} disabled={!canEditForm} placeholder="Enter appointment details" /></label>}
+                    </div>
                     <div className="wh-structured-fields">
                       <div className="wh-structured-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="transport" size={16} />Transport required</span>
                         <CheckboxChoices label="Transport required" value={form.transport} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
-                          setForm((current) => ({ ...current, transport: value, ...(value === "No" ? { transportName: "", transportReference: "" } : {}) }));
+                          setForm((current) => ({ ...current, transport: value, ...(value !== "Yes" ? { transportName: "", transportReference: "" } : {}) }));
                         }} />
                       </div>
-                      {form.transport === "Yes" && <>
-                        <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport name</span><input aria-label="Transport name" value={form.transportName} onChange={(event) => updateForm("transportName", event.target.value)} disabled={!canEditForm} placeholder="Enter transport name" /></label>
-                        <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference</span><input aria-label="Transport reference" value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>
-                      </>}
+                      {form.transport === "Yes" && <label className="wh-structured-field"><span className="wh-clinical-field-label">Transport reference</span><input aria-label="Transport reference" value={form.transportReference} onChange={(event) => updateForm("transportReference", event.target.value)} disabled={!canEditForm} placeholder="Enter transport reference" /></label>}
                       <div className="wh-structured-field">
                         <span className="wh-clinical-field-label"><WardClinicalIcon name="escort" size={16} />Escorts required</span>
                         <CheckboxChoices label="Escorts required" value={form.escorts} options={["Yes", "No"]} disabled={!canEditForm} onChange={(value) => {
-                          setForm((current) => ({ ...current, escorts: value, ...(value === "No" ? { escortCategories: [] } : {}) }));
+                          setForm((current) => ({ ...current, escorts: value, ...(value !== "Yes" ? { escortCategories: [] } : {}) }));
                         }} />
                       </div>
                       {form.escorts === "Yes" && <div className="wh-structured-field wh-escort-categories">
                         <span className="wh-clinical-field-label">Escort categories</span>
-                        {escortCategories.length ? <span className="wh-inline-checks vertical">
-                          {escortCategories.map((category) => <label key={category}><input type="checkbox" checked={selectedEscortCategories.includes(category)} onChange={(event) => {
-                            const nextCategories = new Set(selectedEscortCategories);
-                            if (event.target.checked) nextCategories.add(category);
-                            else nextCategories.delete(category);
-                            updateForm("escortCategories", [...nextCategories]);
-                          }} disabled={!canEditForm} />{category}</label>)}
-                        </span> : <span className="wh-empty">No active NIC or Ward staff categories are registered.</span>}
+                        <CheckboxChoices label="Escort category" value={Array.isArray(form.escortCategories) ? form.escortCategories[0] || "" : form.escortCategories} options={["RN", "RMN", "HCA"]} disabled={!canEditForm} onChange={(value) => updateForm("escortCategories", value ? [value] : [])} />
                       </div>}
                     </div>
                   </article>
                   <article className="wh-panel wh-briefing-mobility" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
-                    <div className="wh-mobility-banner">MOBILITY / SURGICAL INSTRUCTIONS</div>
+                    <div className="wh-mobility-banner">MOBILITY / SURGICAL INSTRUCTIONS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["mobility", ["mobilityDetails", "bedRest"], ["mobilityDetails", "levelDuration"], ["mobilityDetails", "concern"]], "Mobility / Surgical Instructions")} /></div>
                     <div className="wh-mobility-body">
                       <div className="wh-mobility-illustration" role="img" aria-label="Bed and patient">
                         <svg viewBox="0 0 110 110" aria-hidden="true">
@@ -2002,7 +2071,7 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <article className="wh-panel wh-briefing-concerns" hidden={!isFormSectionEnabled("Clinical & Safeguarding Concerns")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon rose"><WardClinicalIcon name="safeguarding" size={18} /></span><div><h2>Clinical &amp; safeguarding concerns</h2><p>Tick each concern and record bed number and action. Never enter patient names.</p></div></div>
+                    <div className="wh-panel-heading"><span className="wh-heading-icon rose"><WardClinicalIcon name="safeguarding" size={18} /></span><div><h2>Clinical &amp; safeguarding concerns</h2><p>Tick each concern and record bed number and action. Never enter patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["concerns", "concernNotes"], "Clinical & Safeguarding Concerns")} /></div>
                     <div className="wh-concern-table">
                       <div className="wh-concern-table-head"><span>Concern</span><span>Notes / Patient identifiers / Actions:</span></div>
                       {(activeHandoverFormConfig.concerns || formConfig.concerns).filter((item) => item.enabled).map(({ label }) => (
@@ -2017,18 +2086,18 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <article className="wh-panel wh-briefing-instructions">
-                    <div className="wh-panel-heading"><span className="wh-heading-icon violet"><WardClinicalIcon name="clinical" size={18} /></span><div><h2>Clinical &amp; surgical instructions</h2><p>Shift-specific clinical checks and concerns.</p></div></div>
+                    <div className="wh-panel-heading"><span className="wh-heading-icon violet"><WardClinicalIcon name="clinical" size={18} /></span><div><h2>Clinical &amp; surgical instructions</h2><p>Shift-specific clinical checks and concerns.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["flap", "checksFrequency", "clinicalConcerns"], "Clinical & Surgical Instructions")} /></div>
                     <StructuredFields fields={[{ key: "flap", label: "FLAP – IGAP" }, { key: "checksFrequency", label: "Checks Frequency" }, { key: "clinicalConcerns", label: "Concerns" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} />
                   </article>
                 </div>
-                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> Cover</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
+                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> Cover</button><button className="wh-button secondary" onClick={clearEntireHandover} disabled={!canEditForm}><RotateCcw size={15} /> Clear entire form</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
               </section>
             )}
 
             {screen === "specialist" && (!isAdmin || role === "All access") && (
               <section className="wh-reference-form wh-specialist-page">
                 <div className="wh-form-grid two-col wh-specialist-grid">
-                  <StructuredPanel className="wh-specialist-surgery" title="Pre & Post Surgery" caption="Use bed numbers, not patient names." icon="clinical" fields={[{ key: "nbm", label: "NBM" }, { key: "imaging", label: "Imaging" }, { key: "emergencyTheatre", label: "Awaiting Theatre" }, { key: "tci", label: "TCI (Day before Surgery)", options: ["Yes", "No"], checkboxOptions: true }, { key: "tciName", label: "Name", showIf: { key: "tci", value: "Yes" } }, { key: "tciMrn", label: "MRN", showIf: { key: "tci", value: "Yes" } }]} values={form.surgicalDetails} disabled={!canEditForm} onChange={(key, value) => {
+                  <StructuredPanel className="wh-specialist-surgery" title="Pre & Post Surgery" caption="Use bed numbers, not patient names." icon="clinical" fields={[{ key: "nbm", label: "NBM" }, { key: "imaging", label: "Imaging" }, { key: "emergencyTheatre", label: "Awaiting Theatre" }, { key: "tci", label: "TCI (Day before Surgery)", options: ["Yes", "No"], checkboxOptions: true }, { key: "tciName", label: "Name", showIf: { key: "tci", value: "Yes" } }, { key: "tciMrn", label: "MRN", showIf: { key: "tci", value: "Yes" } }]} values={form.surgicalDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.surgicalDetails).map((key) => ["surgicalDetails", key]), "Pre & Post Surgery")} onChange={(key, value) => {
                     updateNestedForm("surgicalDetails", key, value);
                     if (key === "tci" && value === "No") {
                       updateNestedForm("surgicalDetails", "tciName", "");
@@ -2036,7 +2105,7 @@ export default function WardHandoverApp() {
                     }
                   }} tone="violet" hidden={!isFormSectionEnabled("Pre & Post Surgery")} />
                   <article className="wh-panel wh-reference-panel wh-specialist-feed" hidden={!isFormSectionEnabled("External Feed")}>
-                    <div className="wh-feed-banner">EXTERNAL FEED</div>
+                    <div className="wh-feed-banner">EXTERNAL FEED<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(Object.keys(initialForm.feedDetails).map((key) => ["feedDetails", key]), "External Feed")} /></div>
                     <div className="wh-feed-body">
                       <div className="wh-feed-illustration" role="img" aria-label="Feeding bag and tube">
                         <svg viewBox="0 0 90 150" aria-hidden="true">
@@ -2077,8 +2146,19 @@ export default function WardHandoverApp() {
                       </div>
                     </div>
                   </article>
-                  <StructuredPanel className="wh-specialist-labs" title="Labs & Infusion" caption="Bloods, products and infusions." icon="blood" fields={[{ key: "preOpBlood", label: "Pre-Op Blood" }, { key: "postOpBlood", label: "Post-Op Blood" }, { key: "generalBlood", label: "General Blood" }, { key: "bloodProduct", label: "Blood Product" }, { key: "ivInfusion", label: "IV Infusion" }]} values={form.labDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("labDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Labs & Infusion")} />
-                  <StructuredPanel className="wh-specialist-medication" title="Medications & Discharges" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & Discharges")} leadingVisual={
+                  <article className="wh-panel wh-reference-panel wh-specialist-vascular" hidden={!isFormSectionEnabled("Vascular Access")}>
+                    <div className="wh-vascular-banner">VASCULAR ACCESS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(Object.keys(initialForm.vascularDetails).map((key) => ["vascularDetails", key]), "Vascular Access")} /></div>
+                    <div className="wh-vascular-fields">
+                      {[["cvc", "CVC Line:"], ["picc", "PICC Line:"], ["note", "Note:"]].map(([key, label]) => (
+                        <label className="wh-vascular-field" key={key}>
+                          <span>{label}</span>
+                          <input aria-label={label.slice(0, -1)} value={form.vascularDetails?.[key] || ""} onChange={(event) => updateNestedForm("vascularDetails", key, event.target.value)} disabled={!canEditForm} />
+                        </label>
+                      ))}
+                    </div>
+                  </article>
+                  <StructuredPanel className="wh-specialist-labs" title="Labs & Infusion" caption="Bloods, products and infusions." icon="blood" fields={[{ key: "preOpBlood", label: "Pre-Op Blood" }, { key: "postOpBlood", label: "Post-Op Blood" }, { key: "generalBlood", label: "General Blood" }, { key: "bloodProduct", label: "Blood Product" }, { key: "ivInfusion", label: "IV Infusion" }]} values={form.labDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.labDetails).map((key) => ["labDetails", key]), "Labs & Infusion")} onChange={(key, value) => updateNestedForm("labDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Labs & Infusion")} />
+                  <StructuredPanel className="wh-specialist-medication" title="Medications & CD and Schedules 3" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules 3", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.medicationDetails).map((key) => ["medicationDetails", key]), "Medications & CD and Schedules 3")} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & CD and Schedules 3")} leadingVisual={
                     <svg viewBox="0 0 100 120" role="img" aria-label="Medicine bottle and capsule">
                       <defs>
                         <linearGradient id="medicineBottle" x1="0" x2="1" y1="0" y2="0">
@@ -2104,8 +2184,16 @@ export default function WardHandoverApp() {
                       </g>
                     </svg>
                   } />
-                  <StructuredPanel className="wh-specialist-governance" title="Governance & Safety" caption="Record references, not confidential incident details." icon="safeguarding" fields={[{ key: "complaint", label: "Complaint" }, { key: "incidentReport", label: "Incident Report" }, { key: "datixReference", label: "Datix Ref No" }, { key: "idhPoc", label: "IDH & POC" }]} values={form.governanceDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("governanceDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
-                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} leadingVisual={
+                  <StructuredPanel className="wh-specialist-governance" title="Governance & Safety" caption="Record references, not confidential incident details." icon="safeguarding" fields={[{ key: "complaint", label: "Complaint", options: ["Yes", "No"], checkboxOptions: true }, { key: "complaintNote", label: "Note", multiline: true, showIf: { key: "complaint", value: "Yes" } }, { key: "incidentReport", label: "Incident Report", options: ["Yes", "No"], checkboxOptions: true }, { key: "datixReference", label: "Datix Ref No", showIf: { key: "incidentReport", value: "Yes" } }, { key: "incidentNote", label: "Note", multiline: true, showIf: { key: "incidentReport", value: "Yes" } }, { key: "idhPoc", label: "IDH & POC", options: ["Yes", "No"], checkboxOptions: true }, { key: "idhPocNote", label: "Note", multiline: true, showIf: { key: "idhPoc", value: "Yes" } }]} values={form.governanceDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.governanceDetails).map((key) => ["governanceDetails", key]), "Governance & Safety")} onChange={(key, value) => {
+                    updateNestedForm("governanceDetails", key, value);
+                    if (value !== "Yes" && key === "complaint") updateNestedForm("governanceDetails", "complaintNote", "");
+                    if (value !== "Yes" && key === "incidentReport") {
+                      updateNestedForm("governanceDetails", "datixReference", "");
+                      updateNestedForm("governanceDetails", "incidentNote", "");
+                    }
+                    if (value !== "Yes" && key === "idhPoc") updateNestedForm("governanceDetails", "idhPocNote", "");
+                  }} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
+                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onClear={() => clearFormFields(["tta"], "TTA")} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} leadingVisual={
                     <svg viewBox="0 0 100 100" aria-hidden="true">
                       <defs>
                         <linearGradient id="ttaBag" x1="0" x2="1" y1="0" y2="1">
@@ -2131,7 +2219,7 @@ export default function WardHandoverApp() {
                     </svg>
                   } />
                   <article className="wh-panel wh-reference-panel wh-specialist-instructions" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
-                    <div className="wh-specific-banner">SPECIFIC INSTRUCTIONS</div>
+                    <div className="wh-specific-banner">SPECIFIC INSTRUCTIONS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["specificInstructions"], "Specific Instructions")} /></div>
                     <div className="wh-specific-body">
                       <label className="wh-specific-drain-label" htmlFor="wh-specific-drain">Drain:</label>
                       <textarea id="wh-specific-drain" className="wh-specific-drain-input" aria-label="Drain instructions" value={form.specificInstructions} onChange={(event) => updateForm("specificInstructions", event.target.value)} disabled={!canEditForm} />
@@ -2149,7 +2237,10 @@ export default function WardHandoverApp() {
                       </div>
                     </div>
                   </article>
-                  <StructuredPanel className="wh-specialist-transport" title="Transport" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Discharge Transport" }, { key: "reference", label: "Ref. No" }]} values={form.transportDetails} disabled={!canEditForm} onChange={(key, value) => updateNestedForm("transportDetails", key, value)} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} leadingVisual={
+                  <StructuredPanel className="wh-specialist-transport" title="Transport (Discharge)" caption="Discharge transport and reference." icon="transport" fields={[{ key: "hospitalTransport", label: "Transport Discharge", options: ["Yes", "No"], checkboxOptions: true }, { key: "reference", label: "Ref. No", showIf: { key: "hospitalTransport", value: "Yes" } }]} values={form.transportDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.transportDetails).map((key) => ["transportDetails", key]), "Transport (Discharge)")} onChange={(key, value) => {
+                    updateNestedForm("transportDetails", key, value);
+                    if (key === "hospitalTransport" && value !== "Yes") updateNestedForm("transportDetails", "reference", "");
+                  }} tone="amber" hidden={!isFormSectionEnabled("Appointments / Transport")} leadingVisual={
                     <svg viewBox="0 0 120 80" aria-hidden="true">
                       <path d="M13 29h63v34H13z" fill="#f8fafc" stroke="#64758a" strokeWidth="2.5" strokeLinejoin="round" />
                       <path d="M76 37h18l14 14v12H76z" fill="#f8fafc" stroke="#64758a" strokeWidth="2.5" strokeLinejoin="round" />
@@ -2165,46 +2256,12 @@ export default function WardHandoverApp() {
                       <path d="M9 29h5v34H9c-3 0-5-2-5-5V35c0-3 2-6 5-6z" fill="#e6edf5" stroke="#64758a" strokeWidth="2" />
                     </svg>
                   } />
-                  <article className="wh-panel wh-reference-panel wh-specialist-vascular" hidden={!isFormSectionEnabled("Vascular Access")}>
-                    <div className="wh-vascular-banner">VASCULAR ACCESS</div>
-                    <div className="wh-vascular-body">
-                      <div className="wh-vascular-fields">
-                        {[["cvc", "CVC Line:"], ["picc", "PICC Line:"], ["note", "Note:"]].map(([key, label]) => (
-                          <label className="wh-vascular-field" key={key}>
-                            <span>{label}</span>
-                            <input aria-label={label.slice(0, -1)} value={form.vascularDetails?.[key] || ""} onChange={(event) => updateNestedForm("vascularDetails", key, event.target.value)} disabled={!canEditForm} />
-                          </label>
-                        ))}
-                      </div>
-                      <div className="wh-vascular-illustration" role="img" aria-label="Vascular access lines and connectors">
-                        <svg viewBox="0 0 190 120" aria-hidden="true">
-                          <path d="M3 32c34 0 52-20 92-20m-88 42c36 0 53-3 92-3M5 78c35 0 54 18 93 18" fill="none" stroke="#64758a" strokeWidth="4" strokeLinecap="round" />
-                          <path d="M3 32c34 0 52-20 92-20m-88 42c36 0 53-3 92-3M5 78c35 0 54 18 93 18" fill="none" stroke="#e9eef3" strokeWidth="1.5" strokeLinecap="round" />
-                          <g transform="translate(88 0) rotate(-15 33 12)">
-                            <rect x="3" y="4" width="56" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
-                            <rect x="23" y="5" width="23" height="17" rx="3" fill="#d53b45" />
-                            <rect x="48" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
-                          </g>
-                          <g transform="translate(91 37) rotate(-17 31 12)">
-                            <rect x="1" y="4" width="54" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
-                            <rect x="20" y="5" width="22" height="17" rx="3" fill="#d53b45" />
-                            <rect x="45" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
-                          </g>
-                          <g transform="translate(94 74) rotate(-25 30 12)">
-                            <rect x="0" y="4" width="52" height="19" rx="9" fill="#f3f6f8" stroke="#65758a" strokeWidth="2" />
-                            <rect x="19" y="5" width="21" height="17" rx="3" fill="#338fc5" />
-                            <rect x="42" y="8" width="13" height="11" rx="4" fill="#fff" stroke="#65758a" strokeWidth="1.5" />
-                          </g>
-                        </svg>
-                      </div>
-                    </div>
-                  </article>
                   <article className="wh-panel wh-panel-wide wh-reference-panel wh-specialist-additional" hidden={!isFormSectionEnabled("Mobility / Surgical Instructions")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon blue"><FileText size={18} /></span><div><h2>Additional note</h2><p>Notes for the next shift. Do not include patient names.</p></div></div>
+                    <div className="wh-panel-heading"><span className="wh-heading-icon blue"><FileText size={18} /></span><div><h2>Additional note</h2><p>Notes for the next shift. Do not include patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["additional"], "Additional Note")} /></div>
                     <TextAreaField label="Additional handover notes" value={form.additional} onChange={(event) => updateForm("additional", event.target.value)} disabled={!canEditForm} placeholder="Bed number and information needed by the next shift" rows={10} />
                   </article>
                 </div>
-                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("briefing")}><ArrowLeft size={17} /> Briefing</button><button className="wh-button primary" onClick={() => setScreen("signoff")}>Ward values &amp; sign-off <ArrowRight size={17} /></button></div>
+                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("briefing")}><ArrowLeft size={17} /> Briefing</button><button className="wh-button secondary" onClick={clearEntireHandover} disabled={!canEditForm}><RotateCcw size={15} /> Clear entire form</button><button className="wh-button primary" onClick={() => setScreen("signoff")}>Ward values &amp; sign-off <ArrowRight size={17} /></button></div>
               </section>
             )}
 
@@ -2226,7 +2283,7 @@ export default function WardHandoverApp() {
                       </div>
                     </article>
                     <article className="wh-panel wh-reference-panel wh-signoff-checks">
-                      <div className="wh-panel-heading"><h2>Checks Before Sign-off</h2></div>
+                      <div className="wh-panel-heading"><h2>Checks Before Sign-off</h2><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["checks"], "Checks Before Sign-off")} /></div>
                       <div className="wh-check-list">
                         {signoffChecks.map(({ id, label }) => (
                           <label className={`wh-check-row ${form.checks[id] === true ? "done" : ""}`} key={id}>
@@ -2244,6 +2301,7 @@ export default function WardHandoverApp() {
                   <div>
                     <button className="wh-button primary" disabled={!canSignOffHandover || saving} onClick={openSignoffDialog}>{isLocked ? "Handover signed off" : saving ? "Signing off…" : "Sign off & complete handover"}</button>
                     <button className="wh-button secondary" disabled={!isLocked} onClick={() => downloadHandoverPdf(activeRecord)}><Printer size={16} /> Print / Save PDF</button>
+                    <button className="wh-button secondary" disabled={!canEditForm} onClick={clearEntireHandover}><RotateCcw size={15} /> Clear entire form</button>
                   </div>
                 </div>
               </section>
@@ -2607,6 +2665,21 @@ export default function WardHandoverApp() {
           </div>
         </section>
       </div>
+
+      {confirmationDialog && (
+        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmationDialog(null); }}>
+          <section className="wh-record-modal wh-action-confirmation" role="alertdialog" aria-modal="true" aria-labelledby="wh-action-confirmation-title" aria-describedby="wh-action-confirmation-description">
+            <div className="wh-panel-heading">
+              <div><p className="wh-eyebrow">WARD 3D · CONFIRM ACTION</p><h2 id="wh-action-confirmation-title">{confirmationDialog.title}</h2></div>
+            </div>
+            <p id="wh-action-confirmation-description" className="wh-page-description">{confirmationDialog.message}</p>
+            <div className="wh-record-modal-actions">
+              <button type="button" className="wh-button secondary" autoFocus onClick={() => setConfirmationDialog(null)}>No, cancel</button>
+              <button type="button" className="wh-button primary" onClick={proceedWithConfirmedAction}>Yes, proceed</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {signoffDialogOpen && (
         <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignoffDialog(); }}>

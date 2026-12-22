@@ -1067,7 +1067,8 @@
 }
 
 .wh-structured-field > input,
-.wh-structured-field > select {
+.wh-structured-field > select,
+.wh-structured-field > textarea {
   width: 100%;
   min-width: 0;
   height: 21px;
@@ -1082,13 +1083,58 @@
 }
 
 .wh-structured-field > input:focus,
-.wh-structured-field > select:focus {
+.wh-structured-field > select:focus,
+.wh-structured-field > textarea:focus {
   border-color: #2447a6;
   box-shadow: 0 1px #2447a6;
 }
 
 .wh-structured-field > input::placeholder {
   color: transparent;
+}
+
+.wh-structured-field > textarea {
+  min-height: 36px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.wh-panel-heading > .wh-clear-section {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.wh-clear-section {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #d5deed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 2px 6px;
+  color: #344b77;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wh-clear-section:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+}
+
+.wh-equipment-banner > .wh-clear-section,
+.wh-mobility-banner > .wh-clear-section,
+.wh-feed-banner > .wh-clear-section,
+.wh-specific-banner > .wh-clear-section,
+.wh-vascular-banner > .wh-clear-section {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  transform: translateY(-50%);
 }
 
 .wh-inline-checks {
@@ -1165,6 +1211,8 @@
 }
 
 .wh-briefing-page .wh-grid-4 .wh-field > span {
+  flex: 0 0 160px;
+  white-space: nowrap;
   color: #273b67;
   font-size: 15px;
 }
@@ -1311,6 +1359,7 @@
 
 .wh-equipment-banner,
 .wh-mobility-banner {
+  position: relative;
   display: grid;
   min-height: 28px;
   flex: 0 0 28px;
@@ -1683,10 +1732,10 @@
   grid-template-rows: repeat(6, auto);
   grid-template-areas:
     "surgery feed"
-    "labs medication"
-    "governance tta"
-    "instructions transport"
-    "vascular vascular"
+    "labs vascular"
+    "medication governance"
+    "instructions tta"
+    "transport transport"
     "additional additional";
 }
 
@@ -1719,6 +1768,7 @@
 }
 
 .wh-feed-banner {
+  position: relative;
   display: grid;
   min-height: 34px;
   flex: 0 0 34px;
@@ -1856,6 +1906,7 @@
 }
 
 .wh-specific-banner {
+  position: relative;
   display: grid;
   min-height: 28px;
   flex: 0 0 28px;
@@ -1949,12 +2000,13 @@
 }
 
 .wh-specialist-vascular {
-  min-height: 145px;
+  min-height: 108px;
   border-radius: 0;
   padding: 0;
 }
 
 .wh-vascular-banner {
+  position: relative;
   display: grid;
   min-height: 28px;
   flex: 0 0 28px;
@@ -1968,18 +2020,10 @@
   text-align: center;
 }
 
-.wh-vascular-body {
-  position: relative;
-  min-height: 115px;
-  flex: 1;
-  overflow: hidden;
-}
-
 .wh-vascular-fields {
   display: grid;
-  height: 100%;
-  grid-template-rows: repeat(3, minmax(30px, 1fr));
-  padding: 2px 158px 4px 13px;
+  grid-template-rows: repeat(3, minmax(24px, auto));
+  padding: 2px 12px 4px;
 }
 
 .wh-vascular-field {
@@ -1989,7 +2033,7 @@
   align-items: end;
   gap: 7px;
   color: #111827;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -2012,42 +2056,13 @@
   box-shadow: 0 1px #2447a6;
 }
 
-.wh-vascular-illustration {
-  position: absolute;
-  top: -4px;
-  right: 3px;
-  display: grid;
-  width: 158px;
-  height: 113px;
-  place-items: center;
-  pointer-events: none;
-}
-
-.wh-vascular-illustration svg {
-  display: block;
-  width: 158px;
-  height: 105px;
-}
-
 @media (max-width: 600px) {
   .wh-vascular-fields {
-    padding-right: 100px;
     padding-left: 8px;
   }
 
   .wh-vascular-field {
     gap: 4px;
-    font-size: 15px;
-  }
-
-  .wh-vascular-illustration {
-    width: 100px;
-    height: 100px;
-  }
-
-  .wh-vascular-illustration svg {
-    width: 100px;
-    height: 80px;
   }
 }
 
@@ -2059,6 +2074,10 @@
 
 .wh-specialist-medication > .wh-panel-heading {
   grid-column: 1 / -1;
+}
+
+.wh-specialist-medication > .wh-panel-heading h2 {
+  font-size: 12px;
 }
 
 .wh-specialist-medication > .wh-structured-leading-visual {
@@ -4147,6 +4166,14 @@
   background: #fff;
   padding: 22px;
   box-shadow: 0 20px 70px #0e20404d;
+}
+
+.wh-action-confirmation {
+  width: min(460px, 100%);
+}
+
+.wh-action-confirmation > .wh-panel-heading {
+  margin-bottom: 10px;
 }
 
 .wh-record-print-letterhead {
