@@ -7146,7 +7146,7 @@ body > .wh-auth-loading {
 }
 
 .wh-specialist-page .wh-specialist-grid {
-  row-gap: 6px;
+  row-gap: 2px;
   column-gap: clamp(8px, 1vw, 12px);
 }
 
