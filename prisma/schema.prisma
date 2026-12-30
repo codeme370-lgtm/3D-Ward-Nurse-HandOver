@@ -78,12 +78,14 @@ model WardHandover {
   signedOffAt     DateTime?
   pdfData         Bytes?
   pdfGeneratedAt  DateTime?
+  deletedAt       DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([handoverDate, shift, createdAt])
   @@index([status, handoverDate])
   @@index([wardUnit, handoverDate])
+  @@index([wardUnit, deletedAt, handoverDate])
 }
 
 model WardAuditEvent {

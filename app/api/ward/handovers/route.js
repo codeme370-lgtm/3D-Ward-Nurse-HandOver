@@ -6,6 +6,12 @@ import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
 const shifts = ["Early", "Late", "Night", "Day shift", "Night shift"];
 
+function canManageHandoverRecords(user) {
+  return hasWardRole(user, ["Ward manager", "Admin"])
+    || user?.wardRole === "Super admin"
+    || user?.wardRole === "All access";
+}
+
 function getDateFromSearch(value) {
   const iso = parseHandoverDate(value);
   if (iso) return iso;
@@ -53,9 +59,10 @@ export async function GET(request) {
         })
       : [];
     const where = id
-      ? { id, wardUnit: user.wardUnit }
+      ? { id, wardUnit: user.wardUnit, deletedAt: null }
       : {
           wardUnit: user.wardUnit,
+          deletedAt: null,
           ...(date ? { handoverDate: date } : from || to ? {
             handoverDate: {
               ...(from ? { gte: from } : {}),
@@ -137,6 +144,91 @@ export async function GET(request) {
   }
 }
 
+export async function DELETE(request) {
+  try {
+    const user = await getWardUser(request);
+    if (!canManageHandoverRecords(user)) {
+      return NextResponse.json({ error: "Only an authorised ward manager, admin, All access or Super Admin can clear handovers." }, { status: user ? 403 : 401 });
+    }
+
+    const body = await request.json();
+    const scope = body.scope;
+    const throughDate = scope === "through-date" ? parseHandoverDate(body.throughDate) : null;
+    if (!["all", "through-date"].includes(scope) || (scope === "through-date" && !throughDate)) {
+      return NextResponse.json({ error: "Choose all handovers or provide a valid date through which to clear." }, { status: 400 });
+    }
+
+    const result = await prisma.$transaction(async (transaction) => {
+      const deletedAt = new Date();
+      const cleared = await transaction.wardHandover.updateMany({
+        where: {
+          wardUnit: user.wardUnit,
+          deletedAt: null,
+          ...(throughDate ? { handoverDate: { lte: throughDate } } : {}),
+        },
+        data: { deletedAt },
+      });
+      await transaction.wardAuditEvent.create({
+        data: {
+          actorUserId: user.id,
+          actorEmail: user.email,
+          action: "Cleared handovers",
+          wardUnit: user.wardUnit,
+          device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+          details: { scope, throughDate: throughDate?.toISOString().slice(0, 10) || null, count: cleared.count },
+        },
+      });
+      return cleared.count;
+    });
+    return NextResponse.json({ count: result, message: `${result} handover${result === 1 ? "" : "s"} moved to the restore bin.` });
+  } catch (error) {
+    console.error("Unable to clear Ward 3D handovers:", error);
+    return NextResponse.json({ error: "Unable to clear handovers." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request) {
+  try {
+    const user = await getWardUser(request);
+    if (!canManageHandoverRecords(user)) {
+      return NextResponse.json({ error: "Only an authorised ward manager, admin, All access or Super Admin can restore handovers." }, { status: user ? 403 : 401 });
+    }
+
+    const body = await request.json();
+    const scope = body.scope;
+    const throughDate = scope === "through-date" ? parseHandoverDate(body.throughDate) : null;
+    if (body.action !== "restore" || !["all", "through-date"].includes(scope) || (scope === "through-date" && !throughDate)) {
+      return NextResponse.json({ error: "Choose all handovers or provide a valid date through which to restore." }, { status: 400 });
+    }
+
+    const result = await prisma.$transaction(async (transaction) => {
+      const restored = await transaction.wardHandover.updateMany({
+        where: {
+          wardUnit: user.wardUnit,
+          deletedAt: { not: null },
+          ...(throughDate ? { handoverDate: { lte: throughDate } } : {}),
+        },
+        data: { deletedAt: null },
+      });
+      await transaction.wardAuditEvent.create({
+        data: {
+          actorUserId: user.id,
+          actorEmail: user.email,
+          action: "Restored handovers",
+          wardUnit: user.wardUnit,
+          device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+          details: { scope, throughDate: throughDate?.toISOString().slice(0, 10) || null, count: restored.count },
+        },
+      });
+      return restored.count;
+    });
+    return NextResponse.json({ count: result, message: `${result} handover${result === 1 ? "" : "s"} restored.` });
+  } catch (error) {
+    console.error("Unable to restore Ward 3D handovers:", error);
+    return NextResponse.json({ error: "Unable to restore handovers." }, { status: 500 });
+  }
+}
+
 export async function POST(request) {
   try {
     const user = await getWardUser(request);
@@ -161,7 +253,7 @@ export async function POST(request) {
 
     const result = await prisma.$transaction(async (transaction) => {
       const current = await transaction.wardHandover.findFirst({
-        where: { handoverDate, shift, nurseInChargeId: user.id, wardUnit: user.wardUnit, status: "IN_PROGRESS" },
+        where: { handoverDate, shift, nurseInChargeId: user.id, wardUnit: user.wardUnit, status: "IN_PROGRESS", deletedAt: null },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
       if (current) {

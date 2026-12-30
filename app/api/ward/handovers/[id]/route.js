@@ -5,6 +5,9 @@ import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
 const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
+const canManageHandoverRecords = (user) => hasWardRole(user, ["Ward manager", "Admin"])
+  || user?.wardRole === "Super admin"
+  || user?.wardRole === "All access";
 const signoffCheckIds = [
   "newsPatientsDiscussed",
   "dnarAndPalliativeConfirmed",
@@ -32,7 +35,7 @@ export async function GET(request, { params }) {
     }
     const { id } = await params;
     const record = await prisma.wardHandover.findUnique({
-      where: { id, wardUnit: user.wardUnit },
+      where: { id, wardUnit: user.wardUnit, deletedAt: null },
       select: {
         id: true,
         handoverDate: true,
@@ -60,20 +63,41 @@ export async function GET(request, { params }) {
 export async function DELETE(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff"]) && user?.wardRole !== "All access") {
-      return NextResponse.json({ error: "Only an active nurse can delete an in-progress handover." }, { status: user ? 403 : 401 });
+    const canManageRecords = canManageHandoverRecords(user);
+    if (!canManageRecords && !hasWardRole(user, ["NIC", "Ward staff"]) && user?.wardRole !== "All access") {
+      return NextResponse.json({ error: "Only an active nurse can delete their own in-progress handover, or an authorised administrator can delete any handover." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;
     const result = await prisma.$transaction(async (transaction) => {
       const record = await transaction.wardHandover.findUnique({
-        where: { id, wardUnit: user.wardUnit },
+        where: { id, wardUnit: user.wardUnit, deletedAt: null },
         select: { id: true, nurseInChargeId: true, status: true },
       });
       if (!record) return { status: 404, error: "Handover not found." };
+      if (canManageRecords) {
+        const deleted = await transaction.wardHandover.updateMany({
+          where: { id, wardUnit: user.wardUnit, deletedAt: null },
+          data: { deletedAt: new Date() },
+        });
+        if (deleted.count !== 1) return { status: 409, error: "This handover changed before it could be moved to the restore bin. Reload and try again." };
+        await transaction.wardAuditEvent.create({
+          data: {
+            actorUserId: user.id,
+            actorEmail: user.email,
+            action: "Deleted handover",
+            recordId: id,
+            wardUnit: user.wardUnit,
+            device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+            details: { status: record.status, recoverable: true },
+          },
+        });
+        return { status: 204 };
+      }
       if (record.nurseInChargeId !== user.id) return { status: 403, error: "You can only delete a handover that you started." };
       if (record.status !== "IN_PROGRESS") return { status: 409, error: "Only an in-progress handover can be deleted." };
-      const deleted = await transaction.wardHandover.deleteMany({
-        where: { id, wardUnit: user.wardUnit, nurseInChargeId: user.id, status: "IN_PROGRESS" },
+      const deleted = await transaction.wardHandover.updateMany({
+        where: { id, wardUnit: user.wardUnit, nurseInChargeId: user.id, status: "IN_PROGRESS", deletedAt: null },
+        data: { deletedAt: new Date() },
       });
       if (deleted.count !== 1) return { status: 409, error: "This handover changed before it could be deleted. Reload and try again." };
       await transaction.wardAuditEvent.create({
@@ -84,6 +108,7 @@ export async function DELETE(request, { params }) {
           recordId: id,
           wardUnit: user.wardUnit,
           device: request.headers.get("user-agent")?.slice(0, 250) || "Unknown device",
+          details: { recoverable: true },
         },
       });
       return { status: 204 };
@@ -105,7 +130,7 @@ export async function PATCH(request, { params }) {
     const { id } = await params;
     const body = await request.json();
     const record = await prisma.wardHandover.findUnique({
-      where: { id, wardUnit: user.wardUnit },
+      where: { id, wardUnit: user.wardUnit, deletedAt: null },
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
@@ -134,6 +159,7 @@ export async function PATCH(request, { params }) {
         where: {
           id,
           wardUnit: user.wardUnit,
+          deletedAt: null,
           status: "IN_PROGRESS",
           updatedAt: record.updatedAt,
         },
@@ -174,7 +200,7 @@ export async function POST(request, { params }) {
     if (!incomingUserId) {
       return NextResponse.json({ error: "Select an incoming nurse by full name and staff ID." }, { status: 400 });
     }
-    const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit } });
+    const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = user.wardRole === "All access";
     const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
@@ -208,7 +234,7 @@ export async function POST(request, { params }) {
     }
 
     const updated = await prisma.$transaction(async (transaction) => {
-      const current = await transaction.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit } });
+      const current = await transaction.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
       if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
       const payload = jsonObject(current.payload);
       const checks = jsonObject(payload.checks);
@@ -230,6 +256,7 @@ export async function POST(request, { params }) {
         where: {
           id,
           wardUnit: user.wardUnit,
+          deletedAt: null,
           ...(!canEditAnyHandover && !canSignOffWardStaffHandover ? { nurseInChargeId: user.id } : {}),
           status: "IN_PROGRESS",
           updatedAt: current.updatedAt,
@@ -246,7 +273,7 @@ export async function POST(request, { params }) {
       });
       if (saved.count !== 1) return { conflict: true };
       const savedRecord = await transaction.wardHandover.findUnique({
-        where: { id, wardUnit: user.wardUnit },
+        where: { id, wardUnit: user.wardUnit, deletedAt: null },
         select: { id: true, status: true, signedOffAt: true, outgoingNicId: true, incomingNicId: true, payload: true },
       });
       await transaction.wardAuditEvent.create({

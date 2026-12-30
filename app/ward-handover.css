@@ -1250,32 +1250,60 @@
 .wh-briefing-instructions { grid-area: instructions; }
 
 .wh-briefing-page .wh-grid-4 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   padding: 4px 9px 0;
 }
 
-.wh-briefing-page .wh-grid-4 .wh-field {
-  flex-direction: row;
-  flex-wrap: nowrap;
+.wh-briefing-page .wh-patient-count-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 3px;
+}
+
+.wh-briefing-page .wh-grid-4 .wh-patient-count-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
   align-items: center;
   gap: 3px;
 }
 
-.wh-briefing-page .wh-grid-4 .wh-field > span {
-  flex: 0 0 160px;
-  white-space: nowrap;
+.wh-briefing-page .wh-grid-4 .wh-patient-count-total > span {
+  min-width: 0;
   color: #273b67;
-  font-size: 15px;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
-.wh-briefing-page .wh-grid-4 .wh-field input {
-  flex: 1;
-  min-width: 35px;
-  min-height: 25px;
-  height: 25px;
+.wh-briefing-page .wh-grid-4 .wh-patient-count-total input,
+.wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown input {
+  width: 100%;
+  min-width: 0;
+  min-height: 23px;
+  height: 23px;
   padding: 3px 5px;
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.wh-briefing-page .wh-patient-gender-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown .wh-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+}
+
+.wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown .wh-field > span {
+  flex: none;
+  color: #53627d;
+  font-size: 10px;
 }
 
 .wh-briefing-page .wh-field-spaced {
@@ -4466,6 +4494,9 @@
   .wh-specialist-grid > * {
     grid-area: auto;
   }
+  .wh-briefing-page .wh-grid-4.wh-patient-overview-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .wh-briefing-page .wh-concern-table {
     max-height: 520px;
   }
@@ -5091,6 +5122,9 @@
   .wh-grid-4 {
     grid-template-columns: 1fr;
   }
+  .wh-briefing-page .wh-grid-4.wh-patient-overview-counts {
+    grid-template-columns: 1fr;
+  }
   .wh-form-navigation {
     flex-wrap: wrap;
   }
@@ -5407,6 +5441,45 @@
   min-height: 100%;
   flex-direction: column;
   gap: 12px;
+}
+
+.wh-records-maintenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wh-handover-maintenance-scope {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  border: 1px solid #dce3ee;
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+
+.wh-handover-maintenance-scope legend {
+  padding: 0 4px;
+  color: #53627d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wh-handover-maintenance-scope label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #273b67;
+  font-size: 13px;
+}
+
+.wh-handover-maintenance-scope input {
+  accent-color: #2447a6;
+}
+
+.wh-handover-maintenance-dialog > .wh-field {
+  margin-bottom: 14px;
 }
 
 .wh-history-page {

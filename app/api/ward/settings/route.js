@@ -29,9 +29,9 @@ export async function GET(request) {
     const cutoff = new Date();
     cutoff.setUTCFullYear(cutoff.getUTCFullYear() - settings.retentionYears);
     const [recordCount, dueCount, oldestExpiredRecord] = await Promise.all([
-      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit } }),
-      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit, handoverDate: { lt: cutoff } } }),
-      prisma.wardHandover.findFirst({ where: { wardUnit: user.wardUnit, handoverDate: { lt: cutoff } }, orderBy: { handoverDate: "asc" }, select: { handoverDate: true } }),
+      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit, deletedAt: null } }),
+      prisma.wardHandover.count({ where: { wardUnit: user.wardUnit, deletedAt: null, handoverDate: { lt: cutoff } } }),
+      prisma.wardHandover.findFirst({ where: { wardUnit: user.wardUnit, deletedAt: null, handoverDate: { lt: cutoff } }, orderBy: { handoverDate: "asc" }, select: { handoverDate: true } }),
     ]);
     await writeWardAudit({ user, request, action: "Viewed settings" });
     return NextResponse.json({

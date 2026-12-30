@@ -300,10 +300,21 @@ const initialForm = {
   shift: "Early",
   nic: "",
   patients: "",
+  aAndEPatients: "",
   totalDsuPatients: "",
   expected3FPatients: "",
   expected3DPatients: "",
   emptyBeds: "",
+  emptyBedsMale: "",
+  emptyBedsFemale: "",
+  confirmDischargeMale: "",
+  confirmDischargeFemale: "",
+  queryDischargeMale: "",
+  queryDischargeFemale: "",
+  stepDown: "",
+  dsuInpatients: "",
+  dsuInpatientsMale: "",
+  dsuInpatientsFemale: "",
   amber: "",
   queryDischarge: "",
   confirmDischarge: "",
@@ -351,8 +362,10 @@ const formPageClearOptions = {
   briefing: {
     label: "Briefing form",
     fields: [
-      "patients", "totalDsuPatients", "expected3FPatients", "expected3DPatients", "emptyBeds", "amber",
-      "queryDischarge", "confirmDischarge", "staffing", "news", "concerns", "concernNotes",
+      "patients", "aAndEPatients", "totalDsuPatients", "expected3FPatients", "expected3DPatients", "emptyBeds",
+      "emptyBedsMale", "emptyBedsFemale", "confirmDischarge", "confirmDischargeMale", "confirmDischargeFemale",
+      "queryDischarge", "queryDischargeMale", "queryDischargeFemale", "stepDown", "dsuInpatients",
+      "dsuInpatientsMale", "dsuInpatientsFemale", "amber", "staffing", "news", "concerns", "concernNotes",
       "equipmentUsed", "equipmentChecked", "equipmentNotes", "equipmentReference", "appointments", "appointmentNote",
       "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference",
       "escorts", "escortCategories", "mobility", ["mobilityDetails", "bedRest"],
@@ -573,9 +586,24 @@ function formatHandover(record) {
 function getHandoverDetailRows(payload) {
   const rows = [];
   const labels = {
-    totalDsuPatients: "Total DSU Patients",
-    expected3FPatients: "Expected 3F Patients",
-    expected3DPatients: "Expected 3D Patients",
+    patients: "Total Pts",
+    aAndEPatients: "A&E Pts (UEC)",
+    totalDsuPatients: "Total DSU Pts",
+    expected3FPatients: "Expected 3F Pts",
+    expected3DPatients: "Expected 3D Pts",
+    emptyBeds: "Empty Beds",
+    emptyBedsMale: "Empty Beds Male",
+    emptyBedsFemale: "Empty Beds Female",
+    confirmDischarge: "Definite Homes",
+    confirmDischargeMale: "Definite Homes Male",
+    confirmDischargeFemale: "Definite Homes Female",
+    queryDischarge: "Queries Homes",
+    queryDischargeMale: "Queries Homes Male",
+    queryDischargeFemale: "Queries Homes Female",
+    stepDown: "Step Down",
+    dsuInpatients: "DSU Inpatient Pts",
+    dsuInpatientsMale: "DSU Inpatient Pts Male",
+    dsuInpatientsFemale: "DSU Inpatient Pts Female",
     equipmentUsed: "Resuscitation trolley used",
     equipmentChecked: "Trolley checked and sealed",
     equipmentNotes: "Equipment issue / location",
@@ -591,8 +619,6 @@ function getHandoverDetailRows(payload) {
     patientCdOtherNote: "Patient CD other note",
     tta: "Other Outstanding Meds",
     additional: "Additional handover notes",
-    queryDischarge: "Query Discharge",
-    confirmDischarge: "Confirm Discharge",
     transportName: "Transport name (legacy)",
     transportReference: "Transport reference",
     governanceDetails: "Governance & Safety",
@@ -743,6 +769,27 @@ function Field({ label, value, onChange, disabled, type = "text", placeholder, m
   );
 }
 
+function PatientCountField({ label, value, onChange, disabled, genderBreakdown = [] }) {
+  return (
+    <div className="wh-patient-count-field">
+      <label className="wh-patient-count-total wh-field">
+        <span>{label}</span>
+        <input aria-label={label} type="number" min="0" value={value} onChange={onChange} disabled={disabled} />
+      </label>
+      {genderBreakdown.length > 0 && (
+        <div className="wh-patient-gender-breakdown">
+          {genderBreakdown.map(({ label: gender, value: genderValue, onChange: onGenderChange }) => (
+            <label className="wh-field" key={gender}>
+              <span>{gender}</span>
+              <input aria-label={`${label} ${gender}`} type="number" min="0" value={genderValue} onChange={onGenderChange} disabled={disabled} />
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TextAreaField({ label, value, onChange, disabled, placeholder, rows = 3, icon }) {
   return (
     <label className="wh-field">
@@ -868,6 +915,9 @@ export default function WardHandoverApp() {
   const [recordFilters, setRecordFilters] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordPagination, setRecordPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
   const [currentRecordPage, setCurrentRecordPage] = useState(1);
+  const [recordRefreshVersion, setRecordRefreshVersion] = useState(0);
+  const [handoverMaintenanceDialog, setHandoverMaintenanceDialog] = useState(null);
+  const [handoverMaintenanceBusy, setHandoverMaintenanceBusy] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [users, setUsers] = useState([]);
   const [userRoleFilter, setUserRoleFilter] = useState("All");
@@ -918,6 +968,7 @@ export default function WardHandoverApp() {
   const inactivityAudioContext = useRef(null);
 
   const isAdmin = ["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role);
+  const canManageRecords = ["Ward manager", "Admin", "All access", "Super admin"].includes(role);
   const showAdminAccessButton = ["Ward manager", "Admin", "All access", "Super admin"].includes(role) || isSuperAdminFormsMode;
   const adminHomeScreen = role === "IG auditor" ? "audit" : isAdmin ? "dashboard" : null;
   const activeScreens = role === "All access"
@@ -1442,7 +1493,7 @@ export default function WardHandoverApp() {
 
   function deleteHandover(record) {
     if (record.nurseInChargeId !== user?.id || record.rawStatus !== "IN_PROGRESS") return;
-    confirmAction("Delete this in-progress handover?", "This permanently deletes your handover and cannot be undone.", async () => {
+    confirmAction("Move this in-progress handover to the restore bin?", "It will be hidden from active records and can be restored by an administrator.", async () => {
       try {
         await wardApi(`/api/ward/handovers/${record.id}`, { method: "DELETE" });
         setRecords((current) => current.filter((item) => item.id !== record.id));
@@ -1450,11 +1501,64 @@ export default function WardHandoverApp() {
           const total = Math.max(0, current.total - 1);
           return { ...current, total, pages: Math.ceil(total / current.pageSize) };
         });
-        notify("In-progress handover deleted.");
+        setCurrentRecordPage(1);
+        setRecordRefreshVersion((version) => version + 1);
+        notify("In-progress handover moved to the restore bin.");
       } catch (error) {
         notify(error.message);
       }
     });
+  }
+
+  function deleteAdminHandover(record) {
+    if (!canManageRecords) return;
+    confirmAction("Move handover to restore bin?", "This removes the handover from active records but it can be restored using Restore handovers.", async () => {
+      try {
+        await wardApi(`/api/ward/handovers/${record.id}`, { method: "DELETE" });
+        setRecords((current) => current.filter((item) => item.id !== record.id));
+        setRecordPagination((current) => {
+          const total = Math.max(0, current.total - 1);
+          return { ...current, total, pages: Math.ceil(total / current.pageSize) };
+        });
+        setCurrentRecordPage(1);
+        setRecordRefreshVersion((version) => version + 1);
+        notify("Handover moved to the restore bin.");
+      } catch (error) {
+        notify(error.message);
+      }
+    });
+  }
+
+  function openHandoverMaintenanceDialog(action) {
+    if (!canManageRecords) return;
+    setHandoverMaintenanceDialog({ action, scope: "all", throughDate: "" });
+  }
+
+  async function submitHandoverMaintenance(event) {
+    event.preventDefault();
+    if (!handoverMaintenanceDialog || handoverMaintenanceBusy) return;
+    if (handoverMaintenanceDialog.scope === "through-date" && !handoverMaintenanceDialog.throughDate) {
+      notify("Choose a date through which to clear or restore handovers.");
+      return;
+    }
+
+    setHandoverMaintenanceBusy(true);
+    try {
+      const { action, scope, throughDate } = handoverMaintenanceDialog;
+      const isRestore = action === "restore";
+      const result = await wardApi("/api/ward/handovers", {
+        method: isRestore ? "PATCH" : "DELETE",
+        body: JSON.stringify({ ...(isRestore ? { action: "restore" } : {}), scope, throughDate }),
+      });
+      setHandoverMaintenanceDialog(null);
+      setCurrentRecordPage(1);
+      setRecordRefreshVersion((version) => version + 1);
+      notify(result.message || (isRestore ? "Handovers restored." : "Handovers moved to the restore bin."));
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setHandoverMaintenanceBusy(false);
+    }
   }
 
   const ownsActiveHandover = activeRecord?.nurseInChargeId === user?.id;
@@ -1631,7 +1735,7 @@ export default function WardHandoverApp() {
       .catch((error) => { if (!cancelled) notify(error.message); })
       .finally(() => { if (!cancelled) setLoadingScreen(false); });
     return () => { cancelled = true; };
-  }, [authLoading, user?.id, role, screen, currentRecordPage, recordFilters]);
+  }, [authLoading, user?.id, role, screen, currentRecordPage, recordFilters, recordRefreshVersion]);
 
   useEffect(() => {
     if (authLoading || !user || screen !== "audit" || !["Ward manager", "Admin", "IG auditor", "All access", "Super admin"].includes(role)) return undefined;
@@ -2041,16 +2145,30 @@ export default function WardHandoverApp() {
               <section className="wh-reference-form wh-briefing-page">
                 <div className="wh-form-grid wh-briefing-grid">
                   <article className="wh-panel wh-briefing-overview" hidden={!isFormSectionEnabled("Patient & Staffing Overview")}>
-                    <div className="wh-panel-heading"><span className="wh-heading-icon teal"><BedDouble size={18} /></span><div><h2>Patient &amp; staffing overview</h2><p>Use counts and bed numbers, never patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["totalDsuPatients", "expected3FPatients", "expected3DPatients", "patients", "emptyBeds", "amber", "queryDischarge", "confirmDischarge", "staffing"], "Patient & staffing overview")} /></div>
-                    <div className="wh-grid-4">
-                      <Field label="Total DSU Patients:" type="number" value={form.totalDsuPatients} onChange={(e) => updateForm("totalDsuPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Expected 3F Patients:" type="number" value={form.expected3FPatients} onChange={(e) => updateForm("expected3FPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Expected 3D Patients:" type="number" value={form.expected3DPatients} onChange={(e) => updateForm("expected3DPatients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Patients on Ward:" type="number" value={form.patients} onChange={(e) => updateForm("patients", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Empty beds:" type="number" value={form.emptyBeds} onChange={(e) => updateForm("emptyBeds", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Amber Patients:" type="number" value={form.amber} onChange={(e) => updateForm("amber", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Query Discharge:" type="number" value={form.queryDischarge} onChange={(e) => updateForm("queryDischarge", e.target.value)} disabled={!canEditForm} min="0" />
-                      <Field label="Confirm Discharge:" type="number" value={form.confirmDischarge} onChange={(e) => updateForm("confirmDischarge", e.target.value)} disabled={!canEditForm} min="0" />
+                    <div className="wh-panel-heading"><span className="wh-heading-icon teal"><BedDouble size={18} /></span><div><h2>Patient &amp; staffing overview</h2><p>Use counts and bed numbers, never patient names.</p></div><SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["totalDsuPatients", "expected3FPatients", "expected3DPatients", "patients", "aAndEPatients", "emptyBeds", "emptyBedsMale", "emptyBedsFemale", "amber", "queryDischarge", "queryDischargeMale", "queryDischargeFemale", "confirmDischarge", "confirmDischargeMale", "confirmDischargeFemale", "stepDown", "dsuInpatients", "dsuInpatientsMale", "dsuInpatientsFemale", "staffing"], "Patient & staffing overview")} /></div>
+                    <div className="wh-grid-4 wh-patient-overview-counts">
+                      <PatientCountField label="Total Pts" value={form.patients} onChange={(event) => updateForm("patients", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="A&E Pts (UEC)" value={form.aAndEPatients} onChange={(event) => updateForm("aAndEPatients", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="Empty Beds" value={form.emptyBeds} onChange={(event) => updateForm("emptyBeds", event.target.value)} disabled={!canEditForm} genderBreakdown={[
+                        { label: "Male", value: form.emptyBedsMale, onChange: (event) => updateForm("emptyBedsMale", event.target.value) },
+                        { label: "Female", value: form.emptyBedsFemale, onChange: (event) => updateForm("emptyBedsFemale", event.target.value) },
+                      ]} />
+                      <PatientCountField label="Definite Homes" value={form.confirmDischarge} onChange={(event) => updateForm("confirmDischarge", event.target.value)} disabled={!canEditForm} genderBreakdown={[
+                        { label: "Male", value: form.confirmDischargeMale, onChange: (event) => updateForm("confirmDischargeMale", event.target.value) },
+                        { label: "Female", value: form.confirmDischargeFemale, onChange: (event) => updateForm("confirmDischargeFemale", event.target.value) },
+                      ]} />
+                      <PatientCountField label="Queries Homes" value={form.queryDischarge} onChange={(event) => updateForm("queryDischarge", event.target.value)} disabled={!canEditForm} genderBreakdown={[
+                        { label: "Male", value: form.queryDischargeMale, onChange: (event) => updateForm("queryDischargeMale", event.target.value) },
+                        { label: "Female", value: form.queryDischargeFemale, onChange: (event) => updateForm("queryDischargeFemale", event.target.value) },
+                      ]} />
+                      <PatientCountField label="Expected 3D Pts" value={form.expected3DPatients} onChange={(event) => updateForm("expected3DPatients", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="Expected 3F Pts" value={form.expected3FPatients} onChange={(event) => updateForm("expected3FPatients", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="Total DSU Pts" value={form.totalDsuPatients} onChange={(event) => updateForm("totalDsuPatients", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="Step Down" value={form.stepDown} onChange={(event) => updateForm("stepDown", event.target.value)} disabled={!canEditForm} />
+                      <PatientCountField label="DSU Inpatient Pts" value={form.dsuInpatients} onChange={(event) => updateForm("dsuInpatients", event.target.value)} disabled={!canEditForm} genderBreakdown={[
+                        { label: "Male", value: form.dsuInpatientsMale, onChange: (event) => updateForm("dsuInpatientsMale", event.target.value) },
+                        { label: "Female", value: form.dsuInpatientsFemale, onChange: (event) => updateForm("dsuInpatientsFemale", event.target.value) },
+                      ]} />
                     </div>
                     <div className="wh-field-spaced"><TextAreaField label="Staffing concerns or skill mix:" icon="people" value={form.staffing} onChange={(e) => updateForm("staffing", e.target.value)} disabled={!canEditForm} placeholder="Record staffing pressures, enhanced observations or support required." /></div>
                   </article>
@@ -2505,8 +2623,12 @@ export default function WardHandoverApp() {
                   <label><span className="sr-only">To date</span><input type="date" value={recordFiltersDraft.to} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, to: event.target.value }))} /></label>
                   <button className="wh-button primary compact" type="submit"><Filter size={14} /> Apply filters</button>
                 </form>
+                {canManageRecords && <div className="wh-records-maintenance-actions">
+                  <button className="wh-button danger compact" onClick={() => openHandoverMaintenanceDialog("clear")}>Clear handovers</button>
+                  <button className="wh-button secondary compact" onClick={() => openHandoverMaintenanceDialog("restore")}>Restore handovers</button>
+                </div>}
                 <article className="wh-panel wh-records-panel">
-                  <div className="wh-admin-panel-heading"><strong>HANDOVER RECORDS</strong><span>Read-only · records cannot be edited or deleted here</span></div>
+                  <div className="wh-admin-panel-heading"><strong>HANDOVER RECORDS</strong><span>Deleted handovers can be restored</span></div>
                   <div className="wh-table-wrap">
                     <table className="wh-table wh-records-table">
                       <thead><tr><th>DATE</th><th>SHIFT</th><th>NURSE IN CHARGE</th><th>STATUS</th><th>SIGNED OFF BY</th><th>FLAGS</th><th aria-label="Actions" /></tr></thead>
@@ -2516,7 +2638,7 @@ export default function WardHandoverApp() {
                           <td><span className={`wh-record-state ${record.rawStatus === "SIGNED_OFF" ? "signed" : "pending"}`}>{record.rawStatus === "SIGNED_OFF" ? "Signed off" : "Not signed off"}</span></td>
                           <td>{record.rawStatus === "SIGNED_OFF" ? record.signedOffBy : "—"}</td>
                           <td>{record.dnarFlags} DNAR · {record.newsFlags} NEWS</td>
-                          <td><div className="wh-record-actions"><button onClick={() => openRecord(record)}>Open</button><button disabled={record.rawStatus !== "SIGNED_OFF"} onClick={() => downloadHandoverPdf(record)} aria-label={`Download PDF for ${record.date} ${record.shift}`}><Printer size={14} /> PDF</button></div></td>
+                          <td><div className="wh-record-actions"><button onClick={() => openRecord(record)}>Open</button><button disabled={record.rawStatus !== "SIGNED_OFF"} onClick={() => downloadHandoverPdf(record)} aria-label={`Download PDF for ${record.date} ${record.shift}`}><Printer size={14} /> PDF</button>{canManageRecords && <button className="danger" onClick={() => deleteAdminHandover(record)}>Delete</button>}</div></td>
                         </tr>
                       ))}</tbody>
                     </table>
@@ -2765,6 +2887,76 @@ export default function WardHandoverApp() {
           </div>
         </section>
       </div>
+
+      {handoverMaintenanceDialog && canManageRecords && (
+        <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !handoverMaintenanceBusy) setHandoverMaintenanceDialog(null);
+        }}>
+          <form
+            className="wh-record-modal wh-handover-maintenance-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wh-handover-maintenance-title"
+            onSubmit={submitHandoverMaintenance}
+          >
+            <div className="wh-panel-heading between">
+              <div>
+                <p className="wh-eyebrow">{wardUnit} · HANDOVER RECORDS</p>
+                <h2 id="wh-handover-maintenance-title">{handoverMaintenanceDialog.action === "restore" ? "Restore handovers" : "Clear handovers"}</h2>
+              </div>
+              <button type="button" className="wh-icon-button" aria-label="Close dialog" onClick={() => setHandoverMaintenanceDialog(null)} disabled={handoverMaintenanceBusy}><X size={18} /></button>
+            </div>
+            <p className="wh-page-description">
+              {handoverMaintenanceDialog.action === "restore"
+                ? "Restore all cleared handovers or only those with a handover date on or before your chosen date."
+                : "Cleared handovers move to the restore bin and can be recovered later. Choose all records or a date cutoff."}
+            </p>
+            <fieldset className="wh-handover-maintenance-scope">
+              <legend>{handoverMaintenanceDialog.action === "restore" ? "Restore scope" : "Clear scope"}</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="handoverMaintenanceScope"
+                  value="all"
+                  checked={handoverMaintenanceDialog.scope === "all"}
+                  onChange={() => setHandoverMaintenanceDialog((current) => ({ ...current, scope: "all" }))}
+                  disabled={handoverMaintenanceBusy}
+                />
+                All handovers
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="handoverMaintenanceScope"
+                  value="through-date"
+                  checked={handoverMaintenanceDialog.scope === "through-date"}
+                  onChange={() => setHandoverMaintenanceDialog((current) => ({ ...current, scope: "through-date" }))}
+                  disabled={handoverMaintenanceBusy}
+                />
+                Handovers on or before a date
+              </label>
+            </fieldset>
+            {handoverMaintenanceDialog.scope === "through-date" && (
+              <label className="wh-field">
+                <span>Through date (inclusive)</span>
+                <input
+                  type="date"
+                  required
+                  value={handoverMaintenanceDialog.throughDate}
+                  onChange={(event) => setHandoverMaintenanceDialog((current) => ({ ...current, throughDate: event.target.value }))}
+                  disabled={handoverMaintenanceBusy}
+                />
+              </label>
+            )}
+            <div className="wh-record-modal-actions">
+              <button type="button" className="wh-button secondary" onClick={() => setHandoverMaintenanceDialog(null)} disabled={handoverMaintenanceBusy}>Cancel</button>
+              <button type="submit" className={`wh-button ${handoverMaintenanceDialog.action === "restore" ? "primary" : "danger"}`} disabled={handoverMaintenanceBusy}>
+                {handoverMaintenanceBusy ? "Working…" : handoverMaintenanceDialog.action === "restore" ? "Restore handovers" : "Clear handovers"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {confirmationDialog && (
         <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmationDialog(null); }}>

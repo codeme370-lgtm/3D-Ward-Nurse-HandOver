@@ -54,7 +54,7 @@ export async function GET(request) {
     const sevenDaysAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000);
     const [records, recentAudit, failedSignIns] = await Promise.all([
       prisma.wardHandover.findMany({
-        where: { wardUnit: user.wardUnit, handoverDate: { gte: sevenDaysAgo, lt: tomorrow } },
+        where: { wardUnit: user.wardUnit, deletedAt: null, handoverDate: { gte: sevenDaysAgo, lt: tomorrow } },
         select: { id: true, handoverDate: true, shift: true, status: true, payload: true, signedOffAt: true, nurseInChargeId: true, outgoingNicId: true },
         orderBy: [{ handoverDate: "desc" }, { shift: "asc" }],
       }),
