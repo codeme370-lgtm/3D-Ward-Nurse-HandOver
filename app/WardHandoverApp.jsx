@@ -393,17 +393,18 @@ const formPageClearOptions = {
 const initialFormConfig = {
   version: 1,
   concerns: concernTypes.map((label, index) => ({ id: `concern-${index + 1}`, label, enabled: true })),
-  sections: ["Patient & Staffing Overview", "Unwell / Deteriorating (NEWS)", "Clinical & Safeguarding Concerns", "Equipment & Safety Checks", "Appointments / Transport", "Mobility / Surgical Instructions", "Pre & Post Surgery", "Labs & Infusion", "Governance & Safety", "External Feed", "Vascular Access", "Medications & CD and Schedules 3", "TTA"].map((label, index) => ({ id: `section-${index + 1}`, label, enabled: true })),
+  sections: ["Patient & Staffing Overview", "Unwell / Deteriorating (NEWS)", "Clinical & Safeguarding Concerns", "Equipment & Safety Checks", "Appointments / Transport", "Mobility / Surgical Instructions", "Pre & Post Surgery", "Labs & Infusion", "Governance & Safety", "External Feed", "Vascular Access", "MEDICATIONS/CD AND SCHEDULES 3", "TTA"].map((label, index) => ({ id: `section-${index + 1}`, label, enabled: true })),
   shifts: ["Early", "Late", "Night"],
   wards: ["3D"],
 };
 
 function withCardiacArrestConcern(config) {
-  const sections = Array.isArray(config?.sections) ? config.sections.map((section) => (
-    section?.label === "Medications & Discharges"
-      ? { ...section, label: "Medications & CD and Schedules 3" }
-      : section
-  )) : config?.sections;
+  const sections = Array.isArray(config?.sections) ? config.sections.map((section) => {
+    const label = String(section?.label || "").trim().toLowerCase();
+    return ["medications & discharges", "medications & cd and schedules 3", "medications/cd and schedules 3"].includes(label)
+      ? { ...section, label: "MEDICATIONS/CD AND SCHEDULES 3" }
+      : section;
+  }) : config?.sections;
   const configWithVascularAccess = ensureWardFormSection({ ...config, sections }, "Vascular Access");
   const concerns = Array.isArray(configWithVascularAccess?.concerns) ? configWithVascularAccess.concerns : [];
   let updatedConcerns = concerns;
@@ -622,7 +623,7 @@ function getHandoverDetailRows(payload) {
     transportName: "Transport name (legacy)",
     transportReference: "Transport reference",
     governanceDetails: "Governance & Safety",
-    medicationDetails: "Medications & CD and Schedules 3",
+    medicationDetails: "MEDICATIONS/CD AND SCHEDULES 3",
   };
   const checkLabels = {
     newsPatientsDiscussed: "NEWS patients discussed",
@@ -2369,7 +2370,7 @@ export default function WardHandoverApp() {
                     </div>
                   </article>
                   <StructuredPanel className="wh-specialist-labs" title="Labs & Infusion" caption="Bloods, products and infusions." icon="blood" fields={[{ key: "preOpBlood", label: "Pre-Op Blood" }, { key: "postOpBlood", label: "Post-Op Blood" }, { key: "generalBlood", label: "General Blood" }, { key: "bloodProduct", label: "Blood Product" }, { key: "ivInfusion", label: "IV Infusion" }]} values={form.labDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.labDetails).map((key) => ["labDetails", key]), "Labs & Infusion")} onChange={(key, value) => updateNestedForm("labDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Labs & Infusion")} />
-                  <StructuredPanel className="wh-specialist-medication" title="Medications & CD and Schedules 3" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules 3", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.medicationDetails).map((key) => ["medicationDetails", key]), "Medications & CD and Schedules 3")} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("Medications & CD and Schedules 3")} leadingVisual={
+                  <StructuredPanel className="wh-specialist-medication" title="MEDICATIONS/CD AND SCHEDULES 3" caption="Controlled drug checks and outstanding actions." icon="medication" fields={[{ key: "cdSchedule3", label: "Patients CD and Schedules 3", options: ["Ordered", "Received", "Not Received"], multiple: true, vertical: true }, { key: "note", label: "Note" }]} values={form.medicationDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.medicationDetails).map((key) => ["medicationDetails", key]), "MEDICATIONS/CD AND SCHEDULES 3")} onChange={(key, value) => updateNestedForm("medicationDetails", key, value)} tone="rose" hidden={!isFormSectionEnabled("MEDICATIONS/CD AND SCHEDULES 3")} leadingVisual={
                     <svg viewBox="0 0 100 120" role="img" aria-label="Medicine bottle and capsule">
                       <defs>
                         <linearGradient id="medicineBottle" x1="0" x2="1" y1="0" y2="0">
