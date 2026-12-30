@@ -1250,8 +1250,8 @@
 .wh-briefing-instructions { grid-area: instructions; }
 
 .wh-briefing-page .wh-grid-4 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
   padding: 4px 9px 0;
 }
 
@@ -1259,14 +1259,17 @@
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 3px;
+  gap: 7px;
+  border: 1px solid #e1e8f2;
+  border-radius: 7px;
+  background: #fbfcff;
+  padding: 8px;
 }
 
 .wh-briefing-page .wh-grid-4 .wh-patient-count-total {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px;
-  align-items: center;
-  gap: 3px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 
 .wh-briefing-page .wh-grid-4 .wh-patient-count-total > span {
@@ -1274,36 +1277,41 @@
   color: #273b67;
   white-space: nowrap;
   font-size: 12px;
+  font-weight: 700;
 }
 
 .wh-briefing-page .wh-grid-4 .wh-patient-count-total input,
 .wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown input {
   width: 100%;
   min-width: 0;
-  min-height: 23px;
-  height: 23px;
-  padding: 3px 5px;
-  font-size: 12px;
+  min-height: 30px;
+  height: 30px;
+  border: 1px solid #cbd6e7;
+  border-radius: 5px;
+  background: #fff;
+  padding: 4px 7px;
+  font-size: 13px;
 }
 
 .wh-briefing-page .wh-patient-gender-breakdown {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 8px;
 }
 
 .wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown .wh-field {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  align-items: center;
+  align-content: start;
   gap: 3px;
 }
 
 .wh-briefing-page .wh-grid-4 .wh-patient-gender-breakdown .wh-field > span {
   flex: none;
   color: #53627d;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .wh-briefing-page .wh-field-spaced {
