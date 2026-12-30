@@ -47,7 +47,6 @@ const icons = {
   dnar: HeartCrack,
   palliative: HandHeart,
   fastTrack: Truck,
-  redTray: BriefcaseMedical,
   fallsRisk: Footprints,
   confusion: Brain,
   enhanceCare: HeartPulse,
@@ -159,6 +158,24 @@ export function getWardConcernIconName(label) {
 }
 
 export default function WardClinicalIcon({ name = "clinical", size = 18, className = "" }) {
+  if (name === "redTray") {
+    return (
+      <svg
+        aria-hidden="true"
+        className={`wh-clinical-icon ${className}`.trim()}
+        data-icon={name}
+        focusable="false"
+        height={size}
+        viewBox="0 0 24 24"
+        width={size}
+      >
+        <path d="M4 14h16l-1.5 5h-13z" fill="#c62828" stroke="#8e1724" strokeLinejoin="round" strokeWidth="1.5" />
+        <path d="M7 14a5 5 0 0 1 10 0" fill="#fff" stroke="#8e1724" strokeWidth="1.5" />
+        <path d="M12 6v2m-9 13h18" fill="none" stroke="#8e1724" strokeLinecap="round" strokeWidth="1.8" />
+        <circle cx="12" cy="5" r="1" fill="#c62828" />
+      </svg>
+    );
+  }
   const Icon = icons[name] || icons.clinical;
   return (
     <Icon

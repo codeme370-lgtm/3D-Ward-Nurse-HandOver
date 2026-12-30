@@ -11,7 +11,7 @@ export default function SuperAdminSignupPage() {
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [wardUnit, setWardUnit] = useState("NIC");
+  const [wardUnit, setWardUnit] = useState("3D");
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -54,7 +54,7 @@ export default function SuperAdminSignupPage() {
     <main className="wh-auth-page">
       <aside className="wh-auth-visual">
         <div className="wh-auth-trust"><HeartPulse size={21} /><span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span></div>
-        <div className="wh-auth-title"><h1>SUPER ADMIN</h1><h2>Secure account setup</h2><p>Choose NIC or DSU to manage that section’s requests, users, forms and handovers.</p></div>
+        <div className="wh-auth-title"><h1>SUPER ADMIN</h1><h2>Secure account setup</h2><p>Choose DSU or 3D to manage that section’s requests, users, forms and handovers.</p></div>
         <small className="wh-auth-credit">Ward 3D · Access control</small>
       </aside>
       <section className="wh-auth-form-shell">
@@ -77,7 +77,7 @@ export default function SuperAdminSignupPage() {
                 <label>Staff ID<input name="staffNumber" required maxLength={40} autoComplete="off" /></label>
                 <label>Clinical role<select name="staffRole" defaultValue="Ward staff"><option>Ward staff</option><option>NIC</option></select></label>
                 <label>Section this Super Admin will administer<select name="wardUnit" value={wardUnit} onChange={(event) => setWardUnit(event.target.value)} required>{WARD_UNITS.map((unit) => <option key={unit}>{unit}</option>)}</select></label>
-                <p className="wh-auth-intro">This account’s dashboard, requests, forms and records are limited to {wardUnit}. NIC and DSU records remain separate.</p>
+                <p className="wh-auth-intro">This account’s dashboard, requests, forms and records are limited to {wardUnit}. DSU and 3D records remain separate.</p>
                 <label>Deployment setup secret<input name="signupSecret" required type="password" autoComplete="off" /></label>
                 <label>Create password<input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={12} /></label>
                 <label>Confirm password<input required type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} /></label>

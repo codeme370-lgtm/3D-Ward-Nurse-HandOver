@@ -53,7 +53,7 @@ export default function SignInPage() {
             <div className="wh-panel-heading">
               <div><p className="wh-eyebrow">WARD 3D · {user.wardUnit} SUPER ADMIN</p><h2 id="wh-super-admin-choice-title">Choose your {user.wardUnit} workspace</h2></div>
             </div>
-            <p className="wh-page-description">Your administrator and handover workspaces are limited to {user.wardUnit}. NIC and DSU records are kept separate.</p>
+            <p className="wh-page-description">Your administrator and handover workspaces are limited to {user.wardUnit}. DSU and 3D records are kept separate.</p>
             <div className="wh-record-modal-actions">
               <button type="button" className="wh-button secondary" onClick={() => chooseSuperAdminWorkspace("admin")}>{user.wardUnit} Super Admin dashboard</button>
               <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")} disabled={!hasClinicalProfile}>Open {user.wardUnit} handover forms</button>
@@ -70,7 +70,7 @@ export default function SignInPage() {
       <aside className="wh-auth-visual">
         <div className="wh-auth-trust"><HeartPulse size={21} /><span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span></div>
         <div className="wh-auth-title">
-          <h1>3D NURSE IN CHARGE</h1>
+          <h1>DSU &amp; 3D HANDOVER</h1>
           <h2>Safety Briefing &amp; Handover</h2>
           <p>Start of shift briefing and handover for the nurse in charge, with every safety item in one place.</p>
           <div className="wh-wecare-mini">{["W", "E", "C", "A", "R", "E"].map((item, index) => <span key={index}>{item}</span>)}</div>
@@ -82,7 +82,7 @@ export default function SignInPage() {
         <div className="wh-auth-form wh-signin-form">
           <p className="wh-auth-kicker">WARD 3D · AUTHORISED STAFF</p>
           <h2 className="wh-auth-heading">Sign in</h2>
-          <p className="wh-auth-intro">Use your account to open the Ward 3D handover.</p>
+          <p className="wh-auth-intro">Use your account to open your assigned DSU or 3D handover workspace.</p>
           <form className="wh-auth-fields" onSubmit={handleSubmit}>
             <label>Email address
               <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@nhs.net" required />

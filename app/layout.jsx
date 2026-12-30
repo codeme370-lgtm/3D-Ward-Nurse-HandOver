@@ -4,8 +4,8 @@ import "./globals.css";
 import "./ward-handover.css";
 
 export const metadata = {
-    title: "NIC and DSU Safety Briefing & Handover | Ward 3D",
-    description: "Ward 3D NIC and DSU safety briefing and digital handover workspace.",
+    title: "DSU and 3D Safety Briefing & Handover",
+    description: "DSU and Ward 3D safety briefing and digital handover workspace.",
     keywords: ["Ward 3D", "nurse handover", "safety briefing", "Barts Health"],
     robots: { index: false, follow: false },
 };

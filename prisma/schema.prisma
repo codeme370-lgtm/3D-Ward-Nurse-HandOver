@@ -12,7 +12,7 @@ model User {
   email         String    @unique
   staffNumber   String?   @unique
   staffRole     String?
-  wardUnit      String    @default("NIC")
+  wardUnit      String    @default("3D")
   password      String
   role          String    @default("Ward staff")
   accountStatus String    @default("ACTIVE")
@@ -30,7 +30,7 @@ model WardAccessRequest {
   email                   String   @unique
   requestedRole           String
   ward                    String   @default("Ward 3D")
-  wardUnit                String   @default("NIC")
+  wardUnit                String   @default("3D")
   approverName            String
   approverUserId          String?
   passwordHash            String
@@ -55,7 +55,7 @@ model SuperAdminRemovalRequest {
   requestedById String
   approvedById String?
   status       String   @default("PENDING")
-  wardUnit     String   @default("NIC")
+  wardUnit     String   @default("3D")
   requestedAt  DateTime @default(now())
   decidedAt    DateTime?
 
@@ -69,7 +69,7 @@ model WardHandover {
   handoverDate    DateTime @db.Date
   shift           String
   nurseInChargeId String
-  wardUnit        String   @default("NIC")
+  wardUnit        String   @default("3D")
   status          String   @default("IN_PROGRESS")
   payload         Json     @default("{}")
   formVersion     String   @default("1")
@@ -90,7 +90,7 @@ model WardAuditEvent {
   id          String   @id @default(cuid())
   actorUserId String?
   actorEmail  String?
-  wardUnit    String   @default("NIC")
+  wardUnit    String   @default("3D")
   action      String
   recordId    String?
   device      String?

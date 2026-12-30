@@ -23,7 +23,7 @@ export async function POST(request) {
     });
     const recentFailures = await prisma.wardAuditEvent.count({
       where: {
-        wardUnit: account?.wardUnit || "NIC",
+        wardUnit: account?.wardUnit || "3D",
         actorEmail: email,
         action: "Password reset lookup failed",
         createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
@@ -36,7 +36,7 @@ export async function POST(request) {
     const user = account?.staffNumber === staffNumber && account.accountStatus === "ACTIVE" ? account : null;
     if (!user || !normalizeWardRole(user.role)) {
       await writeWardAudit({
-        user: { email, wardUnit: account?.wardUnit || "NIC" },
+        user: { email, wardUnit: account?.wardUnit || "3D" },
         request,
         action: "Password reset lookup failed",
         details: { email, staffNumber },

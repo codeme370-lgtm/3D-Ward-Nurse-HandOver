@@ -116,7 +116,7 @@ function CoverPage({
   authenticated = false,
   activeScreen = "cover",
   availableScreens = [],
-  wardUnit = "NIC",
+  wardUnit = "3D",
   inactivitySecondsRemaining = null,
   idleTimeoutMinutes = 5,
   onStaySignedIn,
@@ -132,13 +132,14 @@ function CoverPage({
   primaryLabel = "Start new handover",
 }) {
   const [startBriefingConfirmationOpen, setStartBriefingConfirmationOpen] = useState(false);
+  const sectionName = wardUnit === "3D" ? "Ward 3D" : wardUnit;
 
   return (
     <main className="wh-app wh-public-cover-page">
       <header className="wh-public-topbar">
         <Link className="wh-public-brand" href="/" aria-label="Barts Health Ward 3D home">
           <strong>Barts Health</strong>
-          <small>NHS Trust · Ward 3D</small>
+          <small>NHS Trust · {sectionName}</small>
         </Link>
         <div className="wh-public-title">{wardUnit} Safety Briefing &amp; Handover</div>
         {authenticated && (
@@ -180,9 +181,9 @@ function CoverPage({
       <section className="wh-public-cover">
         <div className="wh-public-cover-heading">
           <span>BARTS HEALTH NHS TRUST</span>
-          <h1>3D {wardUnit}</h1>
-          <h2>{wardUnit} Safety Briefing &amp; Handover</h2>
-          <p>Ward 3D {wardUnit} · Start of shift briefing · <CoverDateTime timeOnly /></p>
+          <h1>{sectionName}</h1>
+          <h2>{sectionName} Safety Briefing &amp; Handover</h2>
+          <p>{sectionName} · Start of shift briefing · <CoverDateTime timeOnly /></p>
         </div>
         <div className="wh-public-cover-image" role="group" aria-label="Nursing team sharing a patient safety handover">
           <div className="wh-public-cover-actions">
@@ -201,7 +202,7 @@ function CoverPage({
           <small className="wh-cover-credit">Created by Theresa Nkansah</small>
         </div>
         <footer className="wh-public-cover-footer">
-          <span>Ward 3D · {wardUnit} Safety Briefing &amp; Handover · Contains patient information</span>
+          <span>{sectionName} Safety Briefing &amp; Handover · Contains patient information</span>
           {authenticated ? (
             <button type="button" onClick={() => setStartBriefingConfirmationOpen(true)} disabled={!availableScreens.includes("briefing")}>Start briefing <ArrowRight size={15} /></button>
           ) : (
@@ -282,6 +283,7 @@ const concernTypes = [
   "Pressure Damage",
   "Infection Control",
   "Safeguarding",
+  "Diabetic Pts",
 ];
 
 const signoffChecks = [
@@ -312,6 +314,7 @@ const initialForm = {
   equipmentUsed: "",
   equipmentChecked: "",
   equipmentNotes: "",
+  equipmentReference: "",
   appointments: "",
   appointmentNote: "",
   externalAppointments: "",
@@ -329,6 +332,9 @@ const initialForm = {
   vascularDetails: { cvc: "", picc: "", note: "" },
   feedDetails: { ng: "", nj: "", rig: "", tpn: "", peg: "", jTube: "", note: "" },
   medicationDetails: { cdSchedule3: "", note: "" },
+  patientCd: "",
+  patientCdItems: "",
+  patientCdOtherNote: "",
   tta: "",
   transportDetails: { hospitalTransport: "", reference: "" },
   specificInstructions: "",
@@ -347,7 +353,7 @@ const formPageClearOptions = {
     fields: [
       "patients", "totalDsuPatients", "expected3FPatients", "expected3DPatients", "emptyBeds", "amber",
       "queryDischarge", "confirmDischarge", "staffing", "news", "concerns", "concernNotes",
-      "equipmentUsed", "equipmentChecked", "equipmentNotes", "appointments", "appointmentNote",
+      "equipmentUsed", "equipmentChecked", "equipmentNotes", "equipmentReference", "appointments", "appointmentNote",
       "externalAppointments", "externalAppointmentNote", "transport", "transportName", "transportReference",
       "escorts", "escortCategories", "mobility", ["mobilityDetails", "bedRest"],
       ["mobilityDetails", "levelDuration"], ["mobilityDetails", "concern"], "flap", "checksFrequency",
@@ -363,7 +369,7 @@ const formPageClearOptions = {
       ...Object.keys(initialForm.labDetails).map((key) => ["labDetails", key]),
       ...Object.keys(initialForm.governanceDetails).map((key) => ["governanceDetails", key]),
       ...Object.keys(initialForm.medicationDetails).map((key) => ["medicationDetails", key]),
-      "tta", "specificInstructions",
+      "patientCd", "patientCdItems", "patientCdOtherNote", "tta", "specificInstructions",
       ...Object.keys(initialForm.transportDetails).map((key) => ["transportDetails", key]),
       "additional",
     ],
@@ -386,17 +392,20 @@ function withCardiacArrestConcern(config) {
       : section
   )) : config?.sections;
   const configWithVascularAccess = ensureWardFormSection({ ...config, sections }, "Vascular Access");
-  const concerns = Array.isArray(config?.concerns) ? config.concerns : [];
-  if (concerns.some((item) => item.label?.trim().toLowerCase() === "cardiac arrest")) return configWithVascularAccess;
-  const dnarIndex = concerns.findIndex((item) => item.label?.trim().toLowerCase() === "dnar");
-  return {
-    ...configWithVascularAccess,
-    concerns: [
+  const concerns = Array.isArray(configWithVascularAccess?.concerns) ? configWithVascularAccess.concerns : [];
+  let updatedConcerns = concerns;
+  if (!concerns.some((item) => item.label?.trim().toLowerCase() === "cardiac arrest")) {
+    const dnarIndex = concerns.findIndex((item) => item.label?.trim().toLowerCase() === "dnar");
+    updatedConcerns = [
       ...concerns.slice(0, dnarIndex + 1),
       { id: "concern-cardiac-arrest", label: "Cardiac Arrest", enabled: true },
       ...concerns.slice(dnarIndex + 1),
-    ],
-  };
+    ];
+  }
+  if (!updatedConcerns.some((item) => item.label?.trim().toLowerCase() === "diabetic pts")) {
+    updatedConcerns = [...updatedConcerns, { id: "concern-diabetic-pts", label: "Diabetic Pts", enabled: true }];
+  }
+  return { ...configWithVascularAccess, concerns: updatedConcerns };
 }
 
 const initialRetentionSettings = {
@@ -570,13 +579,17 @@ function getHandoverDetailRows(payload) {
     equipmentUsed: "Resuscitation trolley used",
     equipmentChecked: "Trolley checked and sealed",
     equipmentNotes: "Equipment issue / location",
+    equipmentReference: "Equipment Ref No",
     appointments: "Internal appointment",
     appointmentNote: "Internal appointment note",
     externalAppointments: "External appointment",
     externalAppointmentNote: "External appointment note",
     transport: "Transport required",
     escorts: "Escorts",
-    tta: "TTAs outstanding",
+    patientCd: "Patient CD",
+    patientCdItems: "Patient CD checklist",
+    patientCdOtherNote: "Patient CD other note",
+    tta: "Other Outstanding Meds",
     additional: "Additional handover notes",
     queryDischarge: "Query Discharge",
     confirmDischarge: "Confirm Discharge",
@@ -766,18 +779,25 @@ function SectionClearButton({ onClick, disabled }) {
 }
 
 function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disabled, onChange, onClear, tone = "blue", className = "", hidden = false, leadingVisual = null }) {
+  const shouldShowField = (field) => {
+    if (!field.showIf) return true;
+    const value = values[field.showIf.key];
+    if (field.showIf.includes) return String(value || "").split(", ").includes(field.showIf.includes);
+    return value === field.showIf.value;
+  };
+  const isRequiredField = (field) => field.showIf?.value === "Yes" || Boolean(field.showIf?.includes);
   return (
     <article className={`wh-panel wh-reference-panel ${className}`} hidden={hidden}>
       <div className="wh-panel-heading"><span className={`wh-heading-icon ${tone}`}>{typeof Icon === "string" ? <WardClinicalIcon name={Icon} size={18} /> : <Icon size={18} />}</span><div><h2>{title}</h2><p>{caption}</p></div>{onClear && <SectionClearButton onClick={onClear} disabled={disabled} />}</div>
       {leadingVisual && <div className="wh-structured-leading-visual" aria-hidden="true">{leadingVisual}</div>}
       <div className="wh-structured-fields">
-        {fields.filter((field) => !field.showIf || values[field.showIf.key] === field.showIf.value).map((field) => (
+        {fields.filter(shouldShowField).map((field) => (
           <div className={`wh-structured-field ${field.checkboxOptions && field.options?.includes("Yes") && field.options?.includes("No") ? "wh-yes-no-field" : ""}`} key={field.key}>
-            <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}{field.showIf?.value === "Yes" && <span className="wh-required-marker" aria-hidden="true"> *</span>}</span>
+            <span className="wh-clinical-field-label"><WardClinicalIcon name={field.icon || getWardFieldIconName(field.key)} size={16} />{field.label}{isRequiredField(field) && <span className="wh-required-marker" aria-hidden="true"> *</span>}</span>
             {field.checkboxOptions ? (
               <CheckboxChoices label={field.label} value={values[field.key] || ""} options={field.options} disabled={disabled} onChange={(value) => onChange(field.key, value)} />
             ) : field.multiline ? (
-              <textarea aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} rows={2} />
+              <textarea aria-label={field.label} aria-required={isRequiredField(field)} required={isRequiredField(field)} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} rows={2} />
             ) : field.multiple ? (
               <span className={`wh-inline-checks ${field.vertical ? "vertical" : ""}`}>
                 {field.options.map((option) => {
@@ -803,12 +823,12 @@ function StructuredPanel({ title, caption, icon: Icon, fields, values = {}, disa
                 {disabled && values[field.key] === "NA" && <strong className="wh-form-na-value">NA</strong>}
               </span>
             ) : field.options ? (
-              <select aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled}>
+              <select aria-label={field.label} aria-required={isRequiredField(field)} required={isRequiredField(field)} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled}>
                 <option value="">Select</option>
                 {field.options.map((option) => <option key={option}>{option}</option>)}
               </select>
             ) : (
-              <input aria-label={field.label} aria-required={field.showIf?.value === "Yes"} required={field.showIf?.value === "Yes"} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} />
+              <input aria-label={field.label} aria-required={isRequiredField(field)} required={isRequiredField(field)} value={values[field.key] || ""} onChange={(event) => onChange(field.key, event.target.value)} disabled={disabled} placeholder={field.placeholder || "Enter details"} />
             )}
           </div>
         ))}
@@ -834,7 +854,8 @@ export default function WardHandoverApp() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading: authLoading, signOut } = useAuth();
-  const wardUnit = user?.wardUnit || "NIC";
+  const wardUnit = user?.wardUnit || "3D";
+  const wardSectionName = wardUnit === "3D" ? "Ward 3D" : wardUnit;
   const [superAdminWorkspace, setSuperAdminWorkspace] = useState(null);
   const isSuperAdminAccount = user?.wardRole === "Super admin";
   const isSuperAdminFormsMode = isSuperAdminAccount && superAdminWorkspace === "forms";
@@ -1861,7 +1882,7 @@ export default function WardHandoverApp() {
           <span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span>
         </a>
         <div className="wh-topbar-title">
-          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : screen === "briefing" ? `WARD 3D – ${wardUnit} Safety Briefing & Handover` : `${wardUnit} Safety Briefing & Handover`}
+          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : `${wardUnit} Safety Briefing & Handover`}
         </div>
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
@@ -1887,7 +1908,7 @@ export default function WardHandoverApp() {
       <div className={`wh-workspace ${adminWorkspace ? "wh-dashboard-workspace wh-super-admin-workspace" : ""}`}>
         {isAdmin && (
           <aside className={`wh-sidebar ${adminWorkspace ? "wh-super-admin-sidebar" : ""} ${menuOpen ? "open" : ""}`}>
-            {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · Ward 3D {wardUnit} Handover</small></a>}
+            {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · {wardSectionName} Handover</small></a>}
             <div className="wh-sidebar-heading">{adminWorkspace || screen === "dashboard" ? "ADMINISTRATION" : "WARD MANAGEMENT"}</div>
             {activeScreens.map(({ id, label, icon: Icon }) => (
               <button key={id} className={`wh-side-link ${screen === id ? "active" : ""}`} onClick={() => { setScreen(id); setMenuOpen(false); }}>
@@ -1923,7 +1944,7 @@ export default function WardHandoverApp() {
 
           {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
             <header className="wh-dashboard-header">
-              <div><h1>{wardUnit} Dashboard</h1><p>Ward 3D {wardUnit} overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
+              <div><h1>{wardUnit} Dashboard</h1><p>{wardSectionName} overview · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p></div>
               <div><button className="wh-icon-button wh-dashboard-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle administration menu"><Menu size={17} /></button><button className="wh-button secondary compact" onClick={refreshDashboard} disabled={loadingScreen}><Activity size={14} className={loadingScreen ? "wh-spin" : ""} /> {loadingScreen ? "Refreshing…" : "Refresh"}</button><span className="wh-data-mode">Live data</span></div>
             </header>
           )}
@@ -2038,7 +2059,7 @@ export default function WardHandoverApp() {
                     <div className="wh-news-entry"><span className="wh-news-warning-icon" role="img" aria-label="Warning"><span>!</span></span><TextAreaField label="Bed number, NEWS score and action" value={form.news} onChange={(e) => updateForm("news", e.target.value)} disabled={!canEditForm} placeholder="e.g. Bed 12 · NEWS 5 · Medical review requested" /></div>
                   </article>
                   <article className="wh-panel wh-briefing-equipment" hidden={!isFormSectionEnabled("Equipment & Safety Checks")}>
-                    <div className="wh-equipment-banner">EQUIPMENT &amp; SAFETY CHECKS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["equipmentUsed", "equipmentChecked", "equipmentNotes"], "Equipment & Safety Checks")} /></div>
+                    <div className="wh-equipment-banner">EQUIPMENT &amp; SAFETY CHECKS<SectionClearButton disabled={!canEditForm} onClick={() => clearFormFields(["equipmentUsed", "equipmentChecked", "equipmentNotes", "equipmentReference"], "Equipment & Safety Checks")} /></div>
                     <div className="wh-equipment-body">
                       <div className="wh-equipment-illustration" role="img" aria-label="Resuscitation trolley">
                         <svg viewBox="0 0 110 110" aria-hidden="true">
@@ -2076,6 +2097,10 @@ export default function WardHandoverApp() {
                         <label className="wh-equipment-notes">
                           <span>Other Equipment Issue / Location:</span>
                           <input aria-label="Other Equipment Issue / Location" value={form.equipmentNotes} onChange={(event) => updateForm("equipmentNotes", event.target.value)} disabled={!canEditForm} />
+                        </label>
+                        <label className="wh-equipment-notes">
+                          <span>Ref No:</span>
+                          <input aria-label="Equipment Ref No" value={form.equipmentReference} onChange={(event) => updateForm("equipmentReference", event.target.value)} disabled={!canEditForm} />
                         </label>
                       </div>
                     </div>
@@ -2261,7 +2286,15 @@ export default function WardHandoverApp() {
                     }
                     if (value !== "Yes" && key === "idhPoc") updateNestedForm("governanceDetails", "idhPocNote", "");
                   }} tone="amber" hidden={!isFormSectionEnabled("Governance & Safety")} />
-                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "tta", label: "Outstanding" }]} values={form} disabled={!canEditForm} onClear={() => clearFormFields(["tta"], "TTA")} onChange={(key, value) => updateForm(key, value)} tone="blue" hidden={!isFormSectionEnabled("TTA")} leadingVisual={
+                  <StructuredPanel className="wh-specialist-tta" title="TTA" caption="Track medicines to take away." icon="tta" fields={[{ key: "patientCd", label: "Patient CD", options: ["Yes", "No"], checkboxOptions: true }, { key: "patientCdItems", label: "Patient CD checklist", options: ["In Pharmacy", "In CD Locker", "Return for Collection", "Others"], multiple: true, vertical: true, showIf: { key: "patientCd", value: "Yes" } }, { key: "patientCdOtherNote", label: "Others note", multiline: true, showIf: { key: "patientCdItems", includes: "Others" } }, { key: "tta", label: "Other Outstanding Meds" }]} values={form} disabled={!canEditForm} onClear={() => clearFormFields(["patientCd", "patientCdItems", "patientCdOtherNote", "tta"], "TTA")} onChange={(key, value) => {
+                    if (key === "patientCd" && value !== "Yes") {
+                      setForm((current) => ({ ...current, patientCd: value, patientCdItems: "", patientCdOtherNote: "" }));
+                    } else if (key === "patientCdItems" && !String(value).split(", ").includes("Others")) {
+                      setForm((current) => ({ ...current, patientCdItems: value, patientCdOtherNote: "" }));
+                    } else {
+                      updateForm(key, value);
+                    }
+                  }} tone="blue" hidden={!isFormSectionEnabled("TTA")} leadingVisual={
                     <svg viewBox="0 0 100 100" aria-hidden="true">
                       <defs>
                         <linearGradient id="ttaBag" x1="0" x2="1" y1="0" y2="1">
@@ -2381,7 +2414,7 @@ export default function WardHandoverApp() {
                   <article className="wh-dashboard-metric blue"><span>DNAR</span><strong>{dashboard?.metrics?.dnar || 0}</strong><small>Across the ward</small></article>
                   <article className="wh-dashboard-metric red"><span>DETERIORATING<br />(NEWS)</span><strong>{dashboard?.metrics?.deteriorating || 0}</strong><small>Beds with open NEWS flags</small></article>
                   <article className="wh-dashboard-metric amber"><span>SAFEGUARDING</span><strong>{dashboard?.metrics?.safeguarding || 0}</strong><small>Open handover flags</small></article>
-                  <article className="wh-dashboard-metric blue"><span>TTAS OUTSTANDING</span><strong>{dashboard?.metrics?.ttaOutstanding || 0}</strong><small>Requires follow-up</small></article>
+                  <article className="wh-dashboard-metric blue"><span>OTHER OUTSTANDING MEDS</span><strong>{dashboard?.metrics?.ttaOutstanding || 0}</strong><small>Requires follow-up</small></article>
                   <article className="wh-dashboard-metric red"><span>UNSIGNED<br />HANDOVERS</span><strong>{dashboard?.metrics?.unsigned || 0}</strong><small>Awaiting NIC sign-off</small></article>
                 </div>
 
@@ -2419,7 +2452,7 @@ export default function WardHandoverApp() {
                     <article className="wh-panel wh-dashboard-panel wh-needs-panel">
                       <div className="wh-dashboard-panel-title">NEEDS ATTENTION</div>
                       {dashboard?.metrics?.unsigned > 0 && <button className="wh-needs-row" onClick={() => setScreen("records")}><span className="wh-needs-tag red">Unsigned</span><span>{dashboard.metrics.unsigned} handover{dashboard.metrics.unsigned === 1 ? "" : "s"} awaiting sign-off</span></button>}
-                      {dashboard?.metrics?.ttaOutstanding > 0 && <button className="wh-needs-row" onClick={() => setScreen("records")}><span className="wh-needs-tag amber">TTA</span><span>{dashboard.metrics.ttaOutstanding} outstanding – requires follow-up</span></button>}
+                      {dashboard?.metrics?.ttaOutstanding > 0 && <button className="wh-needs-row" onClick={() => setScreen("records")}><span className="wh-needs-tag amber">TTA</span><span>{dashboard.metrics.ttaOutstanding} other outstanding meds – requires follow-up</span></button>}
                       {dashboard?.metrics?.failedSignIns > 0 && <button className="wh-needs-row" onClick={() => setScreen("audit")}><span className="wh-needs-tag red">Security</span><span>{dashboard.metrics.failedSignIns} failed sign-in attempt{dashboard.metrics.failedSignIns === 1 ? "" : "s"} in the last 7 days</span></button>}
                       {pendingCount > 0 && <button className="wh-needs-row" onClick={() => setScreen("users")}><span className="wh-needs-tag blue">Review</span><span>{pendingCount} access request{pendingCount === 1 ? "" : "s"} awaiting review</span></button>}
                       {!dashboard?.metrics?.unsigned && !dashboard?.metrics?.ttaOutstanding && !dashboard?.metrics?.failedSignIns && !pendingCount && <div className="wh-dashboard-empty">Nothing needs immediate attention.</div>}

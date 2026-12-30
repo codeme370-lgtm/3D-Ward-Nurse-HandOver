@@ -171,7 +171,7 @@ export default function SuperAdminPage() {
       <header className="wh-topbar">
         <a className="wh-brand" href="/super-admin">
           <span className="wh-brand-mark"><ShieldCheck size={19} /></span>
-          <span><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} access control</small></span>
+          <span><strong>Super Admin</strong><small>{user.wardUnit} section access control</small></span>
         </a>
         <div className="wh-topbar-title">{dashboardTitle}</div>
         <div className="wh-topbar-tools">
@@ -183,7 +183,7 @@ export default function SuperAdminPage() {
 
       <div className="wh-workspace wh-super-admin-workspace">
         <aside className={`wh-sidebar wh-super-admin-sidebar ${menuOpen ? "open" : ""}`}>
-          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>Ward 3D {user.wardUnit} administration</small></Link>
+          <Link className="wh-dashboard-brand" href="/super-admin"><strong>Super Admin</strong><small>{user.wardUnit} section administration</small></Link>
           <div className="wh-sidebar-heading">SUPER ADMIN</div>
           <Link className="wh-side-link active" href="/super-admin" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Access requests</span></Link>
           <Link className="wh-side-link" href="/super-admin/administrators" onClick={() => setMenuOpen(false)}><UserCog size={18} /><span>Administrators</span></Link>
@@ -198,7 +198,7 @@ export default function SuperAdminPage() {
           <header className="wh-dashboard-header">
             <div>
               <h1>{dashboardTitle}</h1>
-              <p>Access requests · Approve or decline requests for Ward 3D {user.wardUnit}.</p>
+              <p>Access requests · Approve or decline requests for the {user.wardUnit} section.</p>
             </div>
             <div className="wh-super-admin-header-actions">
               <button className="wh-button primary compact" onClick={openClinicalForms} disabled={!hasClinicalProfile}><FileText size={14} /> Open handover forms</button>
