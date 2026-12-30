@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { createWardSessionCookie, verifyPassword } from '@/lib/authHelpers'
 import { normalizeWardRole, writeWardAudit } from '@/lib/wardAuth'
+import { normalizeWardUnit } from '@/lib/wardUnits'
 
 export async function POST(request) {
   try {
@@ -44,6 +45,7 @@ export async function POST(request) {
       message: 'Login successful',
       user: {
         ...safeUser,
+        wardUnit: normalizeWardUnit(updatedUser.wardUnit) || '3D',
         wardRole: normalizeWardRole(updatedUser.role),
         staffRole: normalizeWardRole(updatedUser.staffRole),
       },
