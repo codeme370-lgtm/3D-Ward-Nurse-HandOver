@@ -1093,6 +1093,9 @@ export default function WardHandoverApp() {
           ? auditorWorkspaceScreens
           : nurseScreens;
   const adminWorkspace = isAdmin && activeScreens.some(({ id }) => id === screen);
+  const sidebarScreens = isAdmin
+    ? activeScreens.filter(({ id }) => !nurseScreens.some((nurseScreen) => nurseScreen.id === id))
+    : activeScreens;
   const isLocked = activeRecord?.status === "SIGNED_OFF";
   const activeHandoverFormConfig = withCardiacArrestConcern(activeRecord?.payload?.formConfigSnapshot || formConfig);
   const pendingCount = accessRequests.length;
@@ -2113,7 +2116,7 @@ export default function WardHandoverApp() {
           )}
           <span className="wh-secure-label"><ShieldCheck size={15} /> Secure workspace</span>
           <span className="wh-user-chip"><UserRound size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
-          <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>
+          {!adminWorkspace && <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>}
           <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
         </div>
       </header>
@@ -2123,19 +2126,20 @@ export default function WardHandoverApp() {
           <aside className={`wh-sidebar ${adminWorkspace ? "wh-super-admin-sidebar" : ""} ${menuOpen ? "open" : ""}`}>
             {adminWorkspace && <a className="wh-dashboard-brand" href={screenRoutes.dashboard}><strong>Barts Health</strong><small>NHS Trust · {wardSectionName} Handover</small></a>}
             <div className="wh-sidebar-heading">{adminWorkspace || screen === "dashboard" ? "ADMINISTRATION" : "WARD MANAGEMENT"}</div>
-            {activeScreens.map(({ id, label, icon: Icon }) => (
+            {sidebarScreens.map(({ id, label, icon: Icon }) => (
               <button key={id} className={`wh-side-link ${screen === id ? "active" : ""}`} onClick={() => { setScreen(id); setMenuOpen(false); }}>
                 <Icon size={18} /><span>{label}</span>
                 {id === "users" && pendingCount > 0 && <b className="wh-count">{pendingCount}</b>}
               </button>
             ))}
-            <div className="wh-sidebar-bottom">
-              <button className="wh-sidebar-back" onClick={() => {
-                setMenuOpen(false);
-                if (role === "Super admin") router.push("/super-admin");
-                else setScreen("cover");
-              }}><ArrowLeft size={18} /><span>{role === "Super admin" ? "Super Admin home" : "Back to handover form"}</span></button>
-            </div>
+            {role === "Super admin" && (
+              <div className="wh-sidebar-bottom">
+                <button className="wh-sidebar-back" onClick={() => {
+                  setMenuOpen(false);
+                  router.push("/super-admin");
+                }}><ArrowLeft size={18} /><span>Super Admin home</span></button>
+              </div>
+            )}
           </aside>
         )}
 
