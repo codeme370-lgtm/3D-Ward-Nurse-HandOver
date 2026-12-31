@@ -59,7 +59,12 @@ export async function GET(request) {
         })
       : [];
     const where = id
-      ? { id, wardUnit: user.wardUnit, deletedAt: null }
+      ? {
+          id,
+          wardUnit: user.wardUnit,
+          deletedAt: null,
+          ...(getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
+        }
       : {
           wardUnit: user.wardUnit,
           deletedAt: null,
@@ -71,9 +76,9 @@ export async function GET(request) {
           } : {}),
           ...(search.get("shift") && search.get("shift") !== "All" ? { shift: search.get("shift") } : {}),
           ...(search.get("status") && search.get("status") !== "All" ? { status: search.get("status") } : {}),
-          ...(!id && date && hasWardRole(user, ["NIC", "Ward staff"]) ? { nurseInChargeId: user.id } : {}),
-          ...(!id && user?.wardRole === "Ward staff" && search.get("mine") === "true"
-            ? { nurseInChargeId: user.id, status: "IN_PROGRESS" }
+          ...(!id && date && getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
+          ...(!id && getWardOperationalRole(user) === "Ward staff" && search.get("mine") === "true"
+            ? { nurseInChargeId: user.id }
             : {}),
           ...(searchText ? {
             OR: [
@@ -85,7 +90,7 @@ export async function GET(request) {
         };
     const limit = Math.min(Math.max(Number(search.get("limit")) || 100, 1), 250);
     const page = Math.max(Number.parseInt(search.get("page") || "1", 10) || 1, 1);
-    if (user?.wardRole === "Ward staff" && !id && !date && search.get("mine") !== "true") {
+    if (getWardOperationalRole(user) === "Ward staff" && !id && !date && search.get("mine") !== "true") {
       return NextResponse.json({ error: "Ward staff can view the current handover only." }, { status: 400 });
     }
     const [total, records] = await Promise.all([

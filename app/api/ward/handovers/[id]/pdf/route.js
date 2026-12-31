@@ -31,7 +31,7 @@ export async function GET(request, { params }) {
     return new Response(pdfData, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="ward-3d-handover-${record.handoverDate.toISOString().slice(0, 10)}-${record.shift.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf"`,
+        "Content-Disposition": `attachment; filename="ward-${record.wardUnit.toLowerCase()}-handover-${record.handoverDate.toISOString().slice(0, 10)}-${record.shift.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf"`,
         "Cache-Control": "private, no-store",
       },
     });

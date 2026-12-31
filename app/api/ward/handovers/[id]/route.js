@@ -35,7 +35,12 @@ export async function GET(request, { params }) {
     }
     const { id } = await params;
     const record = await prisma.wardHandover.findUnique({
-      where: { id, wardUnit: user.wardUnit, deletedAt: null },
+      where: {
+        id,
+        wardUnit: user.wardUnit,
+        deletedAt: null,
+        ...(getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
+      },
       select: {
         id: true,
         handoverDate: true,
@@ -134,7 +139,7 @@ export async function PATCH(request, { params }) {
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
-    if (record.nurseInChargeId !== user.id && user.wardRole !== "All access") {
+    if (record.nurseInChargeId !== user.id && !hasWardRole(user, ["All access"])) {
       return NextResponse.json({ error: "You can only edit a handover that you started." }, { status: 403 });
     }
     if (record.status !== "IN_PROGRESS") {
@@ -202,7 +207,7 @@ export async function POST(request, { params }) {
     }
     const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
-    const canEditAnyHandover = user.wardRole === "All access";
+    const canEditAnyHandover = hasWardRole(user, ["All access"]);
     const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
       ? await prisma.user.findFirst({ where: { id: record.nurseInChargeId, wardUnit: user.wardUnit }, select: { role: true, staffRole: true } })
       : null;

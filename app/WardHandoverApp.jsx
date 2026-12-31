@@ -584,8 +584,7 @@ function formatHandover(record) {
   };
 }
 
-function getHandoverDetailRows(payload) {
-  const rows = [];
+function getHandoverDetailSections(payload) {
   const labels = {
     patients: "Total Pts",
     aAndEPatients: "A&E Pts (UEC)",
@@ -634,43 +633,150 @@ function getHandoverDetailRows(payload) {
     ttasAndTransportNoted: "Outstanding TTAs and transport noted",
   };
   const excluded = new Set([
-    "checks", "formConfigSnapshot", "concernNotes", "incomingEmail", "incomingPassword",
-    "outgoingSigner", "incomingSigner", "signedOffAt", "date", "shift", "nic", "incomingNotes",
+    "formConfigSnapshot", "concernNotes", "incomingEmail", "incomingPassword",
+    "outgoingSigner", "incomingSigner", "outgoingSignerRole", "incomingSignerRole", "signedOffAt", "date", "shift", "nic",
   ]);
   const humanize = (key) => labels[key] || key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase());
-  const visit = (value, label) => {
+  const sectionForKey = {
+    patients: "PATIENT & STAFFING OVERVIEW", aAndEPatients: "PATIENT & STAFFING OVERVIEW",
+    totalDsuPatients: "PATIENT & STAFFING OVERVIEW", expected3FPatients: "PATIENT & STAFFING OVERVIEW",
+    expected3DPatients: "PATIENT & STAFFING OVERVIEW", emptyBeds: "PATIENT & STAFFING OVERVIEW",
+    emptyBedsMale: "PATIENT & STAFFING OVERVIEW", emptyBedsFemale: "PATIENT & STAFFING OVERVIEW",
+    confirmDischarge: "PATIENT & STAFFING OVERVIEW", confirmDischargeMale: "PATIENT & STAFFING OVERVIEW",
+    confirmDischargeFemale: "PATIENT & STAFFING OVERVIEW", queryDischarge: "PATIENT & STAFFING OVERVIEW",
+    queryDischargeMale: "PATIENT & STAFFING OVERVIEW", queryDischargeFemale: "PATIENT & STAFFING OVERVIEW",
+    stepDown: "PATIENT & STAFFING OVERVIEW", dsuInpatients: "PATIENT & STAFFING OVERVIEW",
+    dsuInpatientsMale: "PATIENT & STAFFING OVERVIEW", dsuInpatientsFemale: "PATIENT & STAFFING OVERVIEW",
+    amber: "PATIENT & STAFFING OVERVIEW", staffing: "PATIENT & STAFFING OVERVIEW",
+    news: "NEWS SCORE / DETERIORATING & PATIENT REQUIRING ATTENTION",
+    concerns: "CLINICAL & SAFEGUARDING CONCERNS", clinicalConcerns: "CLINICAL & SURGICAL INSTRUCTIONS",
+    equipmentUsed: "EQUIPMENT & SAFETY CHECKS", equipmentChecked: "EQUIPMENT & SAFETY CHECKS",
+    equipmentNotes: "EQUIPMENT & SAFETY CHECKS", equipmentReference: "EQUIPMENT & SAFETY CHECKS",
+    appointments: "APPOINTMENTS & TRANSPORT", appointmentNote: "APPOINTMENTS & TRANSPORT",
+    externalAppointments: "APPOINTMENTS & TRANSPORT", externalAppointmentNote: "APPOINTMENTS & TRANSPORT",
+    transport: "APPOINTMENTS & TRANSPORT", transportName: "APPOINTMENTS & TRANSPORT",
+    transportReference: "APPOINTMENTS & TRANSPORT", escorts: "APPOINTMENTS & TRANSPORT",
+    escortCategories: "APPOINTMENTS & TRANSPORT", transportDetails: "APPOINTMENTS & TRANSPORT",
+    mobility: "MOBILITY / SURGICAL INSTRUCTIONS", mobilityDetails: "MOBILITY / SURGICAL INSTRUCTIONS",
+    flap: "CLINICAL & SURGICAL INSTRUCTIONS", checksFrequency: "CLINICAL & SURGICAL INSTRUCTIONS",
+    surgicalDetails: "PRE & POST SURGERY", labDetails: "LABS & INFUSION",
+    governanceDetails: "GOVERNANCE & SAFETY", feedDetails: "EXTERNAL FEED",
+    vascularDetails: "VASCULAR ACCESS", medicationDetails: "MEDICATIONS/CD AND SCHEDULES 3",
+    specificInstructions: "MEDICATIONS/CD AND SCHEDULES 3", patientCd: "TTA",
+    patientCdItems: "TTA", patientCdOtherNote: "TTA", tta: "TTA",
+    additional: "ADDITIONAL HANDOVER NOTES",
+    incomingNotes: "HANDOVER & SIGN-OFF",
+  };
+  const rowsBySection = new Map();
+  const addRow = (section, row) => {
+    if (!rowsBySection.has(section)) rowsBySection.set(section, []);
+    rowsBySection.get(section).push(row);
+  };
+  const visit = (value, label, section, fieldKey = "") => {
     if (value == null || value === "") return;
     if (typeof value === "boolean" || typeof value === "number" || typeof value === "string") {
       if (typeof value === "string" && !value.trim()) return;
-      rows.push({ label, value: typeof value === "boolean" ? (value ? "Yes" : "No") : String(value) });
+      addRow(section, { label: label || humanize(fieldKey), value: typeof value === "boolean" ? (value ? "Yes" : "No") : String(value) });
       return;
     }
     if (Array.isArray(value)) {
-      value.forEach((item, index) => visit(item, `${label} ${index + 1}`));
+      if (value.every((item) => typeof item !== "object" || item === null)) {
+        addRow(section, { label: label || humanize(fieldKey), value: value.map((item) => String(item)).join(", ") });
+      } else {
+        value.forEach((item, index) => visit(item, `${label || humanize(fieldKey)} ${index + 1}`, section));
+      }
       return;
     }
     if (typeof value !== "object") return;
     Object.entries(value).forEach(([key, item]) => {
       if (key === "concerns") {
-        Object.entries(item || {}).forEach(([concern, entry]) => {
-          if (entry !== true && entry?.enabled !== true) return;
-          const note = typeof entry === "object" && entry ? entry.note || entry.action : "";
-          rows.push({ label: `Concern · ${concern}`, value: note || "Flagged" });
+        const concernValues = item || {};
+        const configuredConcerns = payload.formConfigSnapshot?.concerns;
+        const concernLabels = Array.isArray(configuredConcerns)
+          ? configuredConcerns.filter((concern) => concern?.enabled !== false).map((concern) => concern.label).filter(Boolean)
+          : Object.keys(concernValues);
+        [...new Set([...concernLabels, ...Object.keys(concernValues), ...Object.keys(payload.concernNotes || {})])].forEach((concern) => {
+          const entry = concernValues[concern];
+          const enabled = entry === true || entry?.enabled === true;
+          const note = (typeof entry === "object" && entry ? entry.note || entry.action : "") || payload.concernNotes?.[concern];
+          addRow(section, { label: concern, value: `${enabled ? "Flagged" : "Not flagged"}${note ? ` - ${note}` : ""}` });
         });
         return;
       }
       if (key === "checks") {
         Object.entries(checkLabels).forEach(([check, checkLabel]) => {
-          rows.push({ label: checkLabel, value: item?.[check] === true ? "Complete" : "Not complete" });
+          addRow("CHECKS BEFORE SIGN-OFF", { label: checkLabel, value: item?.[check] === true ? "Complete" : item?.[check] === "NA" ? "Not applicable" : "Outstanding" });
         });
         return;
       }
       if (excluded.has(key)) return;
-      visit(item, label ? `${label} · ${humanize(key)}` : humanize(key));
+      const nestedLabels = {
+        emergencyTheatre: "Awaiting Theatre", hospitalTransport: "Transport Discharge",
+        cdSchedule3: "Patients CD and Schedules 3", tciName: "Name", tciMrn: "MRN",
+        bedRest: "Bed Rest", levelDuration: "Level / Duration", jTube: "J-Tube",
+        preOpBlood: "Pre-Op Blood", postOpBlood: "Post-Op Blood", datixReference: "Datix Ref No",
+        idhPoc: "IDH & POC", idhPocNote: "IDH & POC - Note", complaintNote: "Complaint - Note",
+        incidentNote: "Incident Report - Note", cvc: "CVC Line", picc: "PICC Line",
+      };
+      const fieldLabel = nestedLabels[key] || humanize(key);
+      visit(item, label ? `${label} · ${fieldLabel}` : fieldLabel, section, key);
     });
   };
-  visit(payload, "");
-  return rows;
+  Object.entries(payload).forEach(([key, value]) => {
+    if (excluded.has(key)) return;
+    if (key === "concerns") {
+      const concernValues = value && typeof value === "object" ? value : {};
+      const configuredConcerns = payload.formConfigSnapshot?.concerns;
+      const concernLabels = Array.isArray(configuredConcerns)
+        ? configuredConcerns.filter((concern) => concern?.enabled !== false).map((concern) => concern.label).filter(Boolean)
+        : Object.keys(concernValues);
+      [...new Set([...concernLabels, ...Object.keys(concernValues), ...Object.keys(payload.concernNotes || {})])].forEach((concern) => {
+        const entry = concernValues[concern];
+        const enabled = entry === true || entry?.enabled === true;
+        const note = (typeof entry === "object" && entry ? entry.note || entry.action : "") || payload.concernNotes?.[concern];
+        addRow("CLINICAL & SAFEGUARDING CONCERNS", { label: concern, value: `${enabled ? "Flagged" : "Not flagged"}${note ? ` - ${note}` : ""}` });
+      });
+      return;
+    }
+    if (key === "checks") {
+      Object.entries(checkLabels).forEach(([check, label]) => {
+        addRow("CHECKS BEFORE SIGN-OFF", { label, value: value?.[check] === true ? "Complete" : value?.[check] === "NA" ? "Not applicable" : "Outstanding" });
+      });
+      return;
+    }
+    if (key === "checks") {
+      Object.entries(checkLabels).forEach(([check, label]) => {
+        addRow("CHECKS BEFORE SIGN-OFF", { label, value: value?.[check] === true ? "Complete" : value?.[check] === "NA" ? "Not applicable" : "Outstanding" });
+      });
+      return;
+    }
+    visit(value, "", sectionForKey[key] || "OTHER HANDOVER DETAILS", key);
+  });
+  const defaultOrder = [
+    "PATIENT & STAFFING OVERVIEW", "NEWS SCORE / DETERIORATING & PATIENT REQUIRING ATTENTION",
+    "CLINICAL & SAFEGUARDING CONCERNS", "EQUIPMENT & SAFETY CHECKS", "APPOINTMENTS & TRANSPORT",
+    "MOBILITY / SURGICAL INSTRUCTIONS", "CLINICAL & SURGICAL INSTRUCTIONS", "PRE & POST SURGERY",
+    "LABS & INFUSION", "GOVERNANCE & SAFETY", "EXTERNAL FEED", "VASCULAR ACCESS",
+    "MEDICATIONS/CD AND SCHEDULES 3", "TTA", "ADDITIONAL HANDOVER NOTES", "CHECKS BEFORE SIGN-OFF",
+    "HANDOVER & SIGN-OFF", "OTHER HANDOVER DETAILS",
+  ];
+  const configured = Array.isArray(payload.formConfigSnapshot?.sections) ? payload.formConfigSnapshot.sections : [];
+  const aliases = new Map([
+    ["unwell / deteriorating (news)", "NEWS SCORE / DETERIORATING & PATIENT REQUIRING ATTENTION"],
+    ["appointments / transport", "APPOINTMENTS & TRANSPORT"],
+  ]);
+  const order = configured.map((section) => {
+    const label = String(section?.label || "").trim();
+    return aliases.get(label.toLowerCase()) || label.toUpperCase();
+  }).filter((section, index, sections) => defaultOrder.includes(section) && sections.indexOf(section) === index);
+  defaultOrder.forEach((section) => {
+    if (!order.includes(section)) {
+      const insertAt = order.findIndex((existing) => defaultOrder.indexOf(existing) > defaultOrder.indexOf(section));
+      if (insertAt < 0) order.push(section);
+      else order.splice(insertAt, 0, section);
+    }
+  });
+  return order.filter((section) => rowsBySection.has(section)).map((title) => ({ title, rows: rowsBySection.get(title) }));
 }
 
 function getPageNumbers(total, current) {
@@ -1698,7 +1804,7 @@ export default function WardHandoverApp() {
             setRetentionSummary(data);
           }
         } else if (screen === "history" && ["NIC", "Ward staff", "All access"].includes(role)) {
-          const mine = role === "Ward staff" ? "&mine=true&status=IN_PROGRESS" : "";
+          const mine = role === "Ward staff" ? "&mine=true" : "";
           const data = await wardApi(`/api/ward/handovers?limit=250&page=${historyPage}${mine}`);
           if (!cancelled) {
             setRecords((data.records || []).map(formatHandover));
@@ -3053,7 +3159,7 @@ export default function WardHandoverApp() {
         <div className="wh-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRecord(null); }}>
           <section className="wh-record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
             <div className="wh-record-print-letterhead">
-              <span><strong>BARTS HEALTH</strong><small>NHS TRUST · WARD 3D</small></span>
+              <span><strong>BARTS HEALTH</strong><small>NHS TRUST · {selectedRecord.wardUnit || wardUnit}</small></span>
               <small>CONFIDENTIAL CLINICAL HANDOVER</small>
             </div>
             <div className="wh-panel-heading between">
@@ -3069,8 +3175,14 @@ export default function WardHandoverApp() {
                 <strong>Nurse in charge</strong><span>{selectedRecord.nurseInChargeName || "—"}</span>
                 <strong>Handed over by</strong><span>{selectedRecord.outgoingNicName || selectedRecord.nurseInChargeName || "—"}</span>
                 <strong>Handed over to</strong><span>{selectedRecord.incomingNicName || selectedRecord.payload?.incomingSigner || "Pending"}</span>
-                {getHandoverDetailRows(selectedRecord.payload).map(({ label, value }, index) => (
-                  <Fragment key={`${label}-${index}`}><strong>{label}</strong><span>{value}</span></Fragment>
+                <h3 className="wh-record-detail-section">HANDOVER DETAILS</h3>
+                {getHandoverDetailSections(selectedRecord.payload).map((section) => (
+                  <Fragment key={section.title}>
+                    <h3 className="wh-record-detail-section">{section.title}</h3>
+                    {section.rows.map(({ label, value }, index) => (
+                      <Fragment key={`${label}-${index}`}><strong>{label}</strong><span>{value}</span></Fragment>
+                    ))}
+                  </Fragment>
                 ))}
                 <strong>Signed off</strong><span>{selectedRecord.signedOffAt ? formatDateTime(selectedRecord.signedOffAt) : "Not signed off"}</span>
               </div>

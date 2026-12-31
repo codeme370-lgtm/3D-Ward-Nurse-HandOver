@@ -4390,6 +4390,17 @@
   white-space: pre-wrap;
 }
 
+.wh-record-detail-section {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid #b4232a;
+  background: #f1f5f9;
+  color: #172443;
+  font-size: 11px;
+  letter-spacing: .03em;
+}
+
 .wh-record-modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -5263,6 +5274,13 @@
   .wh-record-modal-content span {
     background: #fff !important;
     color: #1c2d44;
+  }
+  .wh-record-detail-section {
+    break-after: avoid;
+    background: #edf2f7 !important;
+    color: #172443;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .wh-record-modal::after {
     display: block;
