@@ -247,6 +247,9 @@ const adminScreens = [
 
 const managerScreens = adminScreens.filter(({ id }) => ["dashboard", "records", "users", "reports", "audit"].includes(id));
 const allAccessScreens = [...adminScreens, ...nurseScreens];
+const managerWorkspaceScreens = [...managerScreens, ...nurseScreens];
+const adminWorkspaceScreens = [...adminScreens, ...nurseScreens];
+const auditorWorkspaceScreens = [...adminScreens.filter(({ id }) => id === "audit"), ...nurseScreens];
 
 const screenRoutes = {
   cover: "/handover/cover",
@@ -1081,13 +1084,13 @@ export default function WardHandoverApp() {
   const activeScreens = role === "All access"
     ? allAccessScreens
     : role === "Ward manager"
-      ? managerScreens
+      ? managerWorkspaceScreens
       : role === "Ward staff"
         ? nurseScreens
       : ["Admin", "Super admin"].includes(role)
-        ? adminScreens
+        ? adminWorkspaceScreens
         : role === "IG auditor"
-          ? adminScreens.filter(({ id }) => id === "audit")
+          ? auditorWorkspaceScreens
           : nurseScreens;
   const adminWorkspace = isAdmin && activeScreens.some(({ id }) => id === screen);
   const isLocked = activeRecord?.status === "SIGNED_OFF";
@@ -1361,8 +1364,8 @@ export default function WardHandoverApp() {
   }
 
   async function startHandover() {
-    if (!["NIC", "Ward staff", "All access"].includes(role)) {
-      notify("Only an authorised NIC, Ward staff, or All access account can start a handover.");
+    if (!user?.id) {
+      notify("Sign in with an active ward account to start a handover.");
       return;
     }
     if (startingHandover.current) return;
@@ -1418,7 +1421,7 @@ export default function WardHandoverApp() {
       return;
     }
     if (!incomingRecipientId) {
-      notify("Select the incoming nurse by full name and staff ID.");
+      notify("Select the incoming staff member by name or staff ID.");
       return;
     }
     try {
@@ -1446,11 +1449,11 @@ export default function WardHandoverApp() {
   }
 
   async function loadCurrentHandover() {
-    if (!user || !["NIC", "Ward staff", "All access"].includes(role)) return;
+    if (!user) return;
     const loadVersion = ++handoverLoadVersion.current;
     const date = getLocalDate();
     const shift = form.shift || "Early";
-    const data = await wardApi(`/api/ward/handovers?date=${date}&shift=${encodeURIComponent(shift)}&limit=1`);
+    const data = await wardApi(`/api/ward/handovers?date=${date}&shift=${encodeURIComponent(shift)}&limit=1&mine=true`);
     if (loadVersion !== handoverLoadVersion.current) return;
     const record = data.records?.[0] || null;
     setActiveRecord(record);
@@ -1669,11 +1672,11 @@ export default function WardHandoverApp() {
   }
 
   const ownsActiveHandover = activeRecord?.nurseInChargeId === user?.id;
-  const canEditForm = ["NIC", "Ward staff", "All access"].includes(role)
+  const canEditForm = Boolean(user?.id)
     && Boolean(activeRecord)
     && !isLocked
     && (role === "All access" || ownsActiveHandover);
-  const canSignOffHandover = ["NIC", "Ward staff", "All access"].includes(role)
+  const canSignOffHandover = Boolean(user?.id)
     && Boolean(activeRecord)
     && !isLocked
     && (
@@ -1689,8 +1692,7 @@ export default function WardHandoverApp() {
       return;
     }
     const savedWorkspace = window.sessionStorage.getItem("ward3d:super-admin-workspace");
-    const hasClinicalProfile = Boolean(user?.staffNumber && ["NIC", "Ward staff"].includes(user?.staffRole));
-    setSuperAdminWorkspace(savedWorkspace === "forms" && hasClinicalProfile ? "forms" : "admin");
+    setSuperAdminWorkspace(savedWorkspace === "forms" && user?.id ? "forms" : "admin");
   }, [authLoading, isSuperAdminAccount, user?.id, user?.staffNumber, user?.staffRole]);
 
   useEffect(() => {
@@ -1727,7 +1729,7 @@ export default function WardHandoverApp() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (authLoading || !user || role === "IG auditor") return undefined;
+    if (authLoading || !user) return undefined;
     let cancelled = false;
     wardApi("/api/ward/form-config")
       .then((data) => {
@@ -1803,8 +1805,8 @@ export default function WardHandoverApp() {
             setRetentionSettings({ ...initialRetentionSettings, ...data.settings });
             setRetentionSummary(data);
           }
-        } else if (screen === "history" && ["NIC", "Ward staff", "All access"].includes(role)) {
-          const mine = role === "Ward staff" ? "&mine=true" : "";
+        } else if (screen === "history") {
+          const mine = ["NIC", "All access"].includes(role) ? "" : "&mine=true";
           const data = await wardApi(`/api/ward/handovers?limit=250&page=${historyPage}${mine}`);
           if (!cancelled) {
             setRecords((data.records || []).map(formatHandover));
@@ -1812,7 +1814,7 @@ export default function WardHandoverApp() {
           }
         } else if (["briefing", "specialist", "signoff"].includes(screen)) {
           await loadCurrentHandover();
-        } else if (screen === "cover" && ["NIC", "Ward staff", "All access"].includes(role)) {
+        } else if (screen === "cover") {
           await loadCurrentHandover();
         }
       } catch (error) {
@@ -2047,8 +2049,8 @@ export default function WardHandoverApp() {
     return <CoverPage />;
   }
 
-  if (screen === "cover" && (!isAdmin || ["Ward manager", "All access"].includes(role))) {
-    const canStartHandover = ["NIC", "Ward staff", "All access"].includes(role);
+  if (screen === "cover") {
+    const canStartHandover = Boolean(user?.id);
     return (
       <CoverPage
         authenticated
@@ -2099,7 +2101,7 @@ export default function WardHandoverApp() {
           <div className="wh-form-meta">
             <label>Date<input type="date" value={form.date} readOnly aria-readonly="true" /></label>
             <label>Shift<input value={form.shift} readOnly aria-readonly="true" /></label>
-            <label>Nurse in Charge<input value={user.name} readOnly aria-readonly="true" /></label>
+            <label>Briefing started by<input value={user.name} readOnly aria-readonly="true" /></label>
           </div>
         )}
         <div className="wh-topbar-tools">
@@ -2178,13 +2180,13 @@ export default function WardHandoverApp() {
             </header>
           )}
           <div className={`wh-main ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
-            {screen === "history" && ["NIC", "Ward staff", "All access"].includes(role) && (
+            {screen === "history" && (
               <section className="wh-history-page">
                 <header className="wh-history-heading">
                   <div>
                     <p className="wh-eyebrow">WARD 3D · READ ONLY</p>
                     <h1>Handover history</h1>
-                    <p>{role === "Ward staff" ? "View your in-progress handovers. Only a handover you started can be deleted." : "Browse past handovers by year, month and day. Select a row to view or print the completed form."}</p>
+                    <p>{["NIC", "All access"].includes(role) ? "Browse ward handovers by year, month and day. Select a row to view or print the completed form." : "View handovers you started. You can delete only your own in-progress handovers."}</p>
                   </div>
                 </header>
                 <article className="wh-panel wh-history-panel">
@@ -2248,7 +2250,7 @@ export default function WardHandoverApp() {
                 </article>
               </section>
             )}
-            {screen === "briefing" && (!isAdmin || role === "All access") && (
+            {screen === "briefing" && (
               <section className="wh-reference-form wh-briefing-page">
                 <div className="wh-form-grid wh-briefing-grid">
                   <article className="wh-panel wh-briefing-overview" hidden={!isFormSectionEnabled("Patient & Staffing Overview")}>
@@ -2412,7 +2414,7 @@ export default function WardHandoverApp() {
               </section>
             )}
 
-            {screen === "specialist" && (!isAdmin || role === "All access") && (
+            {screen === "specialist" && (
               <section className="wh-reference-form wh-specialist-page">
                 <div className="wh-form-grid two-col wh-specialist-grid">
                   <StructuredPanel className="wh-specialist-surgery" title="Pre & Post Surgery" caption="Use bed numbers, not patient names." icon="clinical" fields={[{ key: "nbm", label: "NBM" }, { key: "imaging", label: "Imaging" }, { key: "emergencyTheatre", label: "Awaiting Theatre" }, { key: "tci", label: "TCI (Day before Surgery)", options: ["Yes", "No"], checkboxOptions: true }, { key: "tciName", label: "Name", showIf: { key: "tci", value: "Yes" } }, { key: "tciMrn", label: "MRN", showIf: { key: "tci", value: "Yes" } }]} values={form.surgicalDetails} disabled={!canEditForm} onClear={() => clearFormFields(Object.keys(initialForm.surgicalDetails).map((key) => ["surgicalDetails", key]), "Pre & Post Surgery")} onChange={(key, value) => {
@@ -2591,7 +2593,7 @@ export default function WardHandoverApp() {
               </section>
             )}
 
-            {screen === "signoff" && (!isAdmin || role === "All access") && (
+            {screen === "signoff" && (
               <section className="wh-reference-form wh-signoff-page">
                 <div className="wh-signoff-layout">
                   <article className="wh-wecare-panel">
@@ -2601,10 +2603,10 @@ export default function WardHandoverApp() {
                   <div className="wh-signoff-right">
                     <article className="wh-panel wh-reference-panel wh-signoff-summary">
                       <div className="wh-panel-heading"><h2>Handover Sign-off</h2></div>
-                      <p className="wh-signoff-intro">The outgoing nurse and incoming Nurse in Charge confirm the briefing has been given, and that DNAR, deterioration, safeguarding and controlled drug items were discussed.</p>
+                      <p className="wh-signoff-intro">The outgoing and incoming staff members confirm the briefing has been given, and that DNAR, deterioration, safeguarding and controlled drug items were discussed.</p>
                       <div className="wh-signoff-details">
-                        <div><strong>{activeRecord?.nurseInChargeRole === "Ward staff" ? "Outgoing nurse:" : "Outgoing NIC:"}</strong><span>{activeRecord?.outgoingNicName || user.name}</span></div>
-                        <div><strong>Incoming NIC:</strong><span>{activeRecord?.incomingNicName || (isLocked ? form.incomingSigner : "Pending incoming NIC confirmation")}</span></div>
+                        <div><strong>Outgoing staff member:</strong><span>{activeRecord?.outgoingNicName || user.name}</span></div>
+                        <div><strong>Incoming staff member:</strong><span>{activeRecord?.incomingNicName || (isLocked ? form.incomingSigner : "Pending incoming staff confirmation")}</span></div>
                         <div><strong>Time of handover:</strong><span>{activeRecord?.signedOffAt || activeRecord?.createdAt ? new Date(activeRecord.signedOffAt || activeRecord.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "Not started"}</span></div>
                       </div>
                     </article>
@@ -3100,11 +3102,11 @@ export default function WardHandoverApp() {
               <div><p className="wh-eyebrow">WARD 3D · HANDOVER RECIPIENT</p><h2 id="wh-signoff-dialog-title">Complete handover</h2></div>
               <button type="button" className="wh-icon-button" aria-label="Close confirmation" onClick={closeSignoffDialog} disabled={saving}><X size={18} /></button>
             </div>
-            <p className="wh-page-description">Select the incoming nurse by full name and staff ID. They can start their new briefing after signing in with the email linked to that account.</p>
+            <p className="wh-page-description">Select the incoming active staff member by name or staff ID. They can start their briefing after signing in with the email linked to that account.</p>
             <div className="wh-signoff-dialog-fields">
               <div className="wh-incoming-nurse-lookup">
                 <label className="wh-field">
-                  <span className="wh-clinical-field-label">Incoming nurse — full name or staff ID</span>
+                  <span className="wh-clinical-field-label">Incoming staff member — name or staff ID</span>
                   <input
                     value={incomingRecipientSearch}
                     onChange={(event) => {
@@ -3119,10 +3121,10 @@ export default function WardHandoverApp() {
                     placeholder="Start typing a name or staff ID"
                   />
                 </label>
-                {incomingRecipientLoading && <p className="wh-incoming-nurse-status" role="status">Searching active nurse accounts…</p>}
+                {incomingRecipientLoading && <p className="wh-incoming-nurse-status" role="status">Searching active ward accounts…</p>}
                 {incomingRecipientError && <p className="wh-incoming-nurse-status error" role="alert">{incomingRecipientError}</p>}
                 {incomingRecipientOptions.length > 0 && (
-                  <div className="wh-incoming-nurse-options" id="wh-incoming-nurse-options" role="listbox" aria-label="Matching nurses">
+                  <div className="wh-incoming-nurse-options" id="wh-incoming-nurse-options" role="listbox" aria-label="Matching staff accounts">
                     {incomingRecipientOptions.map((candidate) => (
                       <button
                         key={candidate.id}
@@ -3132,7 +3134,7 @@ export default function WardHandoverApp() {
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                           setIncomingRecipientId(candidate.id);
-                          setIncomingRecipientSearch(`${candidate.name} - ${candidate.staffNumber}`);
+                          setIncomingRecipientSearch(candidate.staffNumber ? `${candidate.name} - ${candidate.staffNumber}` : candidate.name);
                           setIncomingRecipientOptions([]);
                           setIncomingRecipientError("");
                         }}
@@ -3143,7 +3145,7 @@ export default function WardHandoverApp() {
                   </div>
                 )}
                 {!incomingRecipientLoading && !incomingRecipientError && incomingRecipientSearch.trim() && !incomingRecipientId && !incomingRecipientOptions.length && (
-                  <p className="wh-incoming-nurse-status" role="status">No active nurse account with a staff ID matches that search.</p>
+                  <p className="wh-incoming-nurse-status" role="status">No active staff account matches that search.</p>
                 )}
                 {incomingRecipientId && <p className="wh-incoming-nurse-status selected" role="status">Recipient selected. Their email will be matched to their account.</p>}
               </div>

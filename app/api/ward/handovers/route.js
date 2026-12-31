@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
 
-const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin"];
+const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 const shifts = ["Early", "Late", "Night", "Day shift", "Night shift"];
 
 function canManageHandoverRecords(user) {
@@ -34,6 +34,8 @@ export async function GET(request) {
     if (!hasWardRole(user, readRoles) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to view handover records." }, { status: user ? 403 : 401 });
     }
+    const canViewAllHandovers = hasWardRole(user, ["NIC", "Ward manager", "Admin"])
+      || user?.wardRole === "Super admin";
 
     const search = new URL(request.url).searchParams;
     const id = search.get("id");
@@ -63,7 +65,7 @@ export async function GET(request) {
           id,
           wardUnit: user.wardUnit,
           deletedAt: null,
-          ...(getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
+          ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
         }
       : {
           wardUnit: user.wardUnit,
@@ -76,8 +78,7 @@ export async function GET(request) {
           } : {}),
           ...(search.get("shift") && search.get("shift") !== "All" ? { shift: search.get("shift") } : {}),
           ...(search.get("status") && search.get("status") !== "All" ? { status: search.get("status") } : {}),
-          ...(!id && date && getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
-          ...(!id && getWardOperationalRole(user) === "Ward staff" && search.get("mine") === "true"
+          ...(!id && (!canViewAllHandovers || search.get("mine") === "true")
             ? { nurseInChargeId: user.id }
             : {}),
           ...(searchText ? {
@@ -90,9 +91,6 @@ export async function GET(request) {
         };
     const limit = Math.min(Math.max(Number(search.get("limit")) || 100, 1), 250);
     const page = Math.max(Number.parseInt(search.get("page") || "1", 10) || 1, 1);
-    if (getWardOperationalRole(user) === "Ward staff" && !id && !date && search.get("mine") !== "true") {
-      return NextResponse.json({ error: "Ward staff can view the current handover only." }, { status: 400 });
-    }
     const [total, records] = await Promise.all([
       prisma.wardHandover.count({ where }),
       prisma.wardHandover.findMany({
@@ -237,9 +235,7 @@ export async function PATCH(request) {
 export async function POST(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
-      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can start a handover." }, { status: user ? 403 : 401 });
-    }
+    if (!user) return NextResponse.json({ error: "Sign in with an active ward account to start a handover." }, { status: 401 });
 
     const body = await request.json();
     const handoverDate = parseHandoverDate(body.date);

@@ -7,7 +7,7 @@ import { wardConfigurationKey } from "@/lib/wardUnits";
 export async function GET(request) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
+    if (!user) {
       return NextResponse.json({ error: "You do not have permission to load the handover form." }, { status: user ? 403 : 401 });
     }
     const canManage = hasWardRole(user, ["Admin"]) || user?.wardRole === "Super admin";

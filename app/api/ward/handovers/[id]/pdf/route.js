@@ -6,14 +6,23 @@ import { buildHandoverPdf, HANDOVER_PDF_LAYOUT_MARKER } from "@/lib/wardPdf";
 export async function GET(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff", "Ward manager", "Admin"]) && user?.wardRole !== "Super admin") {
+    if (!user) {
       return NextResponse.json({ error: "You do not have permission to access handover PDFs." }, { status: user ? 403 : 401 });
     }
     const { id } = await params;
-    const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
+    const canViewAllHandovers = hasWardRole(user, ["NIC", "Ward manager", "Admin"])
+      || user.wardRole === "Super admin";
+    const record = await prisma.wardHandover.findUnique({
+      where: {
+        id,
+        wardUnit: user.wardUnit,
+        deletedAt: null,
+        ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
+      },
+    });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     if (record.status !== "SIGNED_OFF") {
-      return NextResponse.json({ error: "A PDF is available only after both NICs sign off the handover." }, { status: 409 });
+      return NextResponse.json({ error: "A PDF is available only after the handover is signed off." }, { status: 409 });
     }
 
     let pdfData = record.pdfData;

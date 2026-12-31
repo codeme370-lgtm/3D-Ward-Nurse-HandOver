@@ -152,10 +152,6 @@ export default function SuperAdminPage() {
   }
 
   function openClinicalForms() {
-    if (!hasClinicalProfile) {
-      setProfileError("Add your unique staff ID and clinical role before opening the handover forms.");
-      return;
-    }
     window.sessionStorage.setItem("ward3d:super-admin-workspace", "forms");
     router.push("/");
   }
@@ -201,14 +197,14 @@ export default function SuperAdminPage() {
               <p>Access requests · Approve or decline requests for the {user.wardUnit} section.</p>
             </div>
             <div className="wh-super-admin-header-actions">
-              <button className="wh-button primary compact" onClick={openClinicalForms} disabled={!hasClinicalProfile}><FileText size={14} /> Open handover forms</button>
+              <button className="wh-button primary compact" onClick={openClinicalForms}><FileText size={14} /> Open handover forms</button>
               <button className="wh-button secondary compact" onClick={loadRequests} disabled={loading}><RefreshCw size={14} /> {loading ? "Refreshing…" : "Refresh"}</button>
             </div>
           </header>
 
           <article className="wh-panel wh-admin-panel wh-super-admin-profile">
-            <div className="wh-admin-panel-heading"><strong>YOUR CLINICAL STAFF PROFILE</strong><span>{hasClinicalProfile ? "Ready for handovers" : "Required for handovers"}</span></div>
-            <p className="wh-page-description">Your Super Admin access is separate from your clinical role. This staff ID and role let you be assigned and complete handovers.</p>
+            <div className="wh-admin-panel-heading"><strong>YOUR CLINICAL STAFF PROFILE</strong><span>{hasClinicalProfile ? "Profile complete" : "Optional profile"}</span></div>
+            <p className="wh-page-description">Your Super Admin access is separate from your staff profile. Add a staff ID and clinical role to make this account easier to identify in handovers.</p>
             <form className="wh-super-admin-profile-form" onSubmit={saveStaffProfile}>
               <label className="wh-field"><span>Staff ID</span><input required maxLength={40} value={staffNumber} onChange={(event) => setStaffNumber(event.target.value)} /></label>
               <label className="wh-field"><span>Clinical role</span><select value={staffRole} onChange={(event) => setStaffRole(event.target.value)}><option>Ward staff</option><option>NIC</option></select></label>

@@ -45,7 +45,6 @@ export default function SignInPage() {
   }
 
   if (user?.wardRole === "Super admin") {
-    const hasClinicalProfile = Boolean(user.staffNumber && ["NIC", "Ward staff"].includes(user.staffRole));
     return (
       <main className="wh-app wh-super-admin-choice-page">
         <div className="wh-modal-backdrop">
@@ -56,9 +55,8 @@ export default function SignInPage() {
             <p className="wh-page-description">Your administrator and handover workspaces are limited to {user.wardUnit}. DSU and 3D records are kept separate.</p>
             <div className="wh-record-modal-actions">
               <button type="button" className="wh-button secondary" onClick={() => chooseSuperAdminWorkspace("admin")}>{user.wardUnit} Super Admin dashboard</button>
-              <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")} disabled={!hasClinicalProfile}>Open {user.wardUnit} handover forms</button>
+              <button type="button" className="wh-button primary" onClick={() => chooseSuperAdminWorkspace("forms")}>Open {user.wardUnit} handover forms</button>
             </div>
-            {!hasClinicalProfile && <p className="wh-auth-error" role="status">Add your unique staff ID and choose NIC or Ward staff in the Super Admin dashboard before opening the forms.</p>}
           </section>
         </div>
       </main>

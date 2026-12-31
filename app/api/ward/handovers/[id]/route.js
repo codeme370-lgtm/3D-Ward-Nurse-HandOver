@@ -4,7 +4,7 @@ import { getWardOperationalRole, getWardUser, hasWardRole, jsonObject, normalize
 import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
 import { buildHandoverPdf } from "@/lib/wardPdf";
 
-const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin"];
+const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 const canManageHandoverRecords = (user) => hasWardRole(user, ["Ward manager", "Admin"])
   || user?.wardRole === "Super admin"
   || user?.wardRole === "All access";
@@ -33,13 +33,15 @@ export async function GET(request, { params }) {
     if (!hasWardRole(user, handoverReaders) && user?.wardRole !== "Super admin") {
       return NextResponse.json({ error: "You do not have permission to view this handover." }, { status: user ? 403 : 401 });
     }
+    const canViewAllHandovers = hasWardRole(user, ["NIC", "Ward manager", "Admin"])
+      || user?.wardRole === "Super admin";
     const { id } = await params;
     const record = await prisma.wardHandover.findUnique({
       where: {
         id,
         wardUnit: user.wardUnit,
         deletedAt: null,
-        ...(getWardOperationalRole(user) === "Ward staff" ? { nurseInChargeId: user.id } : {}),
+        ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
       },
       select: {
         id: true,
@@ -68,10 +70,8 @@ export async function GET(request, { params }) {
 export async function DELETE(request, { params }) {
   try {
     const user = await getWardUser(request);
+    if (!user) return NextResponse.json({ error: "Sign in with an active ward account to delete a handover." }, { status: 401 });
     const canManageRecords = canManageHandoverRecords(user);
-    if (!canManageRecords && !hasWardRole(user, ["NIC", "Ward staff"]) && user?.wardRole !== "All access") {
-      return NextResponse.json({ error: "Only an active nurse can delete their own in-progress handover, or an authorised administrator can delete any handover." }, { status: user ? 403 : 401 });
-    }
     const { id } = await params;
     const result = await prisma.$transaction(async (transaction) => {
       const record = await transaction.wardHandover.findUnique({
@@ -129,9 +129,7 @@ export async function DELETE(request, { params }) {
 export async function PATCH(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
-      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can edit a handover." }, { status: user ? 403 : 401 });
-    }
+    if (!user) return NextResponse.json({ error: "Sign in with an active ward account to edit a handover." }, { status: 401 });
     const { id } = await params;
     const body = await request.json();
     const record = await prisma.wardHandover.findUnique({
@@ -196,14 +194,12 @@ export async function PATCH(request, { params }) {
 export async function POST(request, { params }) {
   try {
     const user = await getWardUser(request);
-    if (!hasWardRole(user, ["NIC", "Ward staff"])) {
-      return NextResponse.json({ error: "Only an active NIC, Ward staff, or All access account can sign off a handover." }, { status: user ? 403 : 401 });
-    }
+    if (!user) return NextResponse.json({ error: "Sign in with an active ward account to sign off a handover." }, { status: 401 });
     const { id } = await params;
     const body = await request.json();
     const incomingUserId = typeof body.incomingUserId === "string" ? body.incomingUserId.trim() : "";
     if (!incomingUserId) {
-      return NextResponse.json({ error: "Select an incoming nurse by full name and staff ID." }, { status: 400 });
+      return NextResponse.json({ error: "Select the incoming staff member by full name or staff ID." }, { status: 400 });
     }
     const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
@@ -231,11 +227,11 @@ export async function POST(request, { params }) {
       select: { id: true, name: true, email: true, staffNumber: true, staffRole: true, role: true, accountStatus: true },
     });
     const incomingRole = normalizeWardRole(incoming?.staffRole) || normalizeWardRole(incoming?.role);
-    if (!incoming || incoming.accountStatus !== "ACTIVE" || !["NIC", "Ward staff"].includes(incomingRole)) {
-      return NextResponse.json({ error: "The selected incoming nurse is no longer active. Choose another account." }, { status: 400 });
+    if (!incoming || incoming.accountStatus !== "ACTIVE" || !incomingRole) {
+      return NextResponse.json({ error: "The selected incoming staff account is no longer active. Choose another account." }, { status: 400 });
     }
     if (incoming.id === user.id) {
-      return NextResponse.json({ error: "Choose a different nurse to receive this handover." }, { status: 400 });
+      return NextResponse.json({ error: "Choose a different staff member to receive this handover." }, { status: 400 });
     }
 
     const updated = await prisma.$transaction(async (transaction) => {
