@@ -1123,6 +1123,20 @@ export default function WardHandoverApp() {
     if (route && pathname !== route) router.push(route, { scroll: false });
   }
 
+  function navigateNurseWorkspace(item) {
+    setMenuOpen(false);
+    if (item.action === "start") {
+      startHandover();
+      return;
+    }
+    if (item.action === "resume") {
+      if (activeRecord?.status === "IN_PROGRESS") startHandover();
+      else notify("There is no in-progress handover to resume.");
+      return;
+    }
+    setScreen(item.screen);
+  }
+
   function openSuperAdminDashboard() {
     if (!isSuperAdminAccount) return;
     window.sessionStorage.setItem("ward3d:super-admin-workspace", "admin");
@@ -2089,7 +2103,7 @@ export default function WardHandoverApp() {
           <span className="wh-secure-label"><ShieldCheck size={15} /> Secure workspace</span>
           <span className="wh-user-chip"><UserRound size={16} /><span><strong>{user.name}</strong><small>{role}</small></span></span>
           {!adminWorkspace && <button className="wh-icon-button wh-signout" onClick={signOutUser} aria-label="Sign out"><LogOut size={17} /></button>}
-          <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>
+          {(isAdmin || screen === "cover") && <button className="wh-icon-button wh-mobile-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation"><Menu size={20} /></button>}
         </div>
       </header>
 
@@ -2114,7 +2128,7 @@ export default function WardHandoverApp() {
             )}
           </aside>
         )}
-        {!isAdmin && (
+        {!isAdmin && screen === "cover" && (
           <aside className={`wh-sidebar wh-user-sidebar ${menuOpen ? "open" : ""}`}>
             <div className="wh-sidebar-heading">MY {wardSectionName.toUpperCase()} WORKSPACE</div>
             {nurseWorkspaceItems.map(({ id, label, icon: Icon, screen: targetScreen, action }) => (
@@ -2122,19 +2136,7 @@ export default function WardHandoverApp() {
                 key={id}
                 className={`wh-side-link ${targetScreen === screen ? "active" : ""}`}
                 disabled={action === "resume" && activeRecord?.status !== "IN_PROGRESS"}
-                onClick={() => {
-                  setMenuOpen(false);
-                  if (action === "start") {
-                    startHandover();
-                    return;
-                  }
-                  if (action === "resume") {
-                    if (activeRecord?.status === "IN_PROGRESS") startHandover();
-                    else notify("There is no in-progress handover to resume.");
-                    return;
-                  }
-                  setScreen(targetScreen);
-                }}
+                onClick={() => navigateNurseWorkspace({ action, screen: targetScreen })}
               >
                 <Icon size={18} /><span>{label}</span>
               </button>
@@ -2143,12 +2145,27 @@ export default function WardHandoverApp() {
         )}
 
         <section className={`wh-content ${isAdmin ? "admin-content" : ""} ${adminWorkspace ? "wh-dashboard-content wh-super-admin-content" : ""}`}>
-          {!isAdmin && ["briefing", "specialist", "signoff"].includes(screen) && (
-            <div className="wh-nurse-form-toolbar">
-              <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearCurrentForm} disabled={!canEditForm}>
-                <RotateCcw size={15} /> Clear entire form
-              </button>
-            </div>
+          {!isAdmin && screen !== "cover" && (
+            <nav className="wh-nurse-appbar" aria-label="Handover workspace navigation">
+              <div className="wh-nurse-appbar-list">
+                {nurseWorkspaceItems.map(({ id, label, icon: Icon, screen: targetScreen, action }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`wh-nurse-appbar-link ${targetScreen === screen ? "active" : ""}`}
+                    disabled={action === "resume" && activeRecord?.status !== "IN_PROGRESS"}
+                    onClick={() => navigateNurseWorkspace({ action, screen: targetScreen })}
+                  >
+                    <Icon size={16} /><span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              {["briefing", "specialist", "signoff"].includes(screen) && (
+                <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearCurrentForm} disabled={!canEditForm}>
+                  <RotateCcw size={15} /> Clear entire form
+                </button>
+              )}
+            </nav>
           )}
 
           {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
@@ -2175,7 +2192,7 @@ export default function WardHandoverApp() {
               </div>
             </header>
           )}
-          <div className={`wh-main ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
+          <div className={`wh-main ${!isAdmin ? "wh-nurse-full-width" : ""} ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
             {screen === "cover" && (
               <section className="wh-profile-home">
                 <header className="wh-profile-heading">
