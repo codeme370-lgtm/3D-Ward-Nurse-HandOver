@@ -60,6 +60,7 @@ const nurseWorkspaceItems = [
   { id: "profile", label: "My profile", icon: UserRound, screen: "cover" },
   { id: "resume", label: "Resume handover", icon: RotateCcw, action: "resume" },
   { id: "history", label: "Open previous shifts", icon: Clock3, screen: "history" },
+  { id: "records", label: "Handover records", icon: FileText, screen: "history" },
   { id: "start", label: "Start briefing", icon: Plus, action: "start" },
   { id: "briefing", label: "Briefing", icon: HeartPulse, screen: "briefing" },
   { id: "specialist", label: "Surgical & Specialist", icon: Stethoscope, screen: "specialist" },
@@ -2134,9 +2135,10 @@ export default function WardHandoverApp() {
             {nurseWorkspaceItems.map(({ id, label, icon: Icon, screen: targetScreen, action }) => (
               <button
                 key={id}
-                className={`wh-side-link ${targetScreen === screen ? "active" : ""}`}
+                className={`wh-side-link ${targetScreen === screen && id !== "history" ? "active" : ""}`}
                 disabled={action === "resume" && activeRecord?.status !== "IN_PROGRESS"}
                 onClick={() => navigateNurseWorkspace({ action, screen: targetScreen })}
+                aria-current={targetScreen === screen && id !== "history" ? "page" : undefined}
               >
                 <Icon size={18} /><span>{label}</span>
               </button>
@@ -2152,9 +2154,10 @@ export default function WardHandoverApp() {
                   <button
                     key={id}
                     type="button"
-                    className={`wh-nurse-appbar-link ${targetScreen === screen ? "active" : ""}`}
+                    className={`wh-nurse-appbar-link ${targetScreen === screen && id !== "history" ? "active" : ""}`}
                     disabled={action === "resume" && activeRecord?.status !== "IN_PROGRESS"}
                     onClick={() => navigateNurseWorkspace({ action, screen: targetScreen })}
+                    aria-current={targetScreen === screen && id !== "history" ? "page" : undefined}
                   >
                     <Icon size={16} /><span>{label}</span>
                   </button>
