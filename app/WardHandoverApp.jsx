@@ -56,6 +56,16 @@ const nurseScreens = [
   { id: "signoff", label: "Ward Values & Sign-off", icon: ClipboardCheck },
 ];
 
+const nurseWorkspaceItems = [
+  { id: "profile", label: "My profile", icon: UserRound, screen: "cover" },
+  { id: "resume", label: "Resume handover", icon: RotateCcw, action: "resume" },
+  { id: "history", label: "Open previous shifts", icon: Clock3, screen: "history" },
+  { id: "start", label: "Start briefing", icon: Plus, action: "start" },
+  { id: "briefing", label: "Briefing", icon: HeartPulse, screen: "briefing" },
+  { id: "specialist", label: "Surgical & Specialist", icon: Stethoscope, screen: "specialist" },
+  { id: "signoff", label: "Ward values & sign-off", icon: ClipboardCheck, screen: "signoff" },
+];
+
 function CoverDateTime({ timeOnly = false }) {
   const [now, setNow] = useState(null);
 
@@ -2052,44 +2062,6 @@ export default function WardHandoverApp() {
     return <CoverPage />;
   }
 
-  if (screen === "cover") {
-    const canStartHandover = Boolean(user?.id);
-    return (
-      <CoverPage
-        authenticated
-        wardUnit={wardUnit}
-        activeScreen={screen}
-        availableScreens={activeScreens.map(({ id }) => id)}
-        inactivitySecondsRemaining={inactivitySecondsLeft}
-        idleTimeoutMinutes={retentionSettings.autoLockMinutes}
-        onStaySignedIn={() => setInactivitySecondsLeft(null)}
-        onNavigate={setScreen}
-        showAdminAction={showAdminAccessButton}
-        adminActionLabel={isSuperAdminFormsMode ? "Super Admin" : "Admin"}
-        onAdminAction={() => {
-          if (isSuperAdminFormsMode) openSuperAdminDashboard();
-          else if (adminHomeScreen) setScreen(adminHomeScreen);
-          else notify("Admin access is restricted. Contact a ward administrator.");
-        }}
-        onSignOut={signOutUser}
-        toast={toast}
-        onDismissToast={() => setToast("")}
-        primaryLabel={canStartHandover && activeRecord?.status === "IN_PROGRESS" ? "Resume handover" : canStartHandover ? "Start new handover" : "View current handover"}
-        onPrimaryAction={() => {
-          if (canStartHandover) startHandover();
-          else if (role === "Ward manager") setScreen("records");
-          else if (activeRecord) setScreen("briefing");
-          else notify("There is no current handover available to view.");
-        }}
-        onSecondaryAction={() => {
-          if (role === "Ward manager" || role === "All access") setScreen("records");
-          else if (activeRecord) setScreen("briefing");
-          else notify("No current handover has been started for this shift.");
-        }}
-      />
-    );
-  }
-
   return (
     <main className={`wh-app ${adminWorkspace ? "wh-admin-dashboard-app wh-ward-admin-app" : ""} ${selectedRecord ? "wh-printing-record" : ""}`}>
       <header className={`wh-topbar ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-form-topbar" : ""}`}>
@@ -2098,7 +2070,7 @@ export default function WardHandoverApp() {
           <span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span>
         </a>
         <div className="wh-topbar-title">
-          {screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : `${wardUnit} Safety Briefing & Handover`}
+          {screen === "cover" ? "My Profile" : screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : `${wardUnit} Safety Briefing & Handover`}
         </div>
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
@@ -2142,21 +2114,41 @@ export default function WardHandoverApp() {
             )}
           </aside>
         )}
+        {!isAdmin && (
+          <aside className={`wh-sidebar wh-user-sidebar ${menuOpen ? "open" : ""}`}>
+            <div className="wh-sidebar-heading">MY {wardSectionName.toUpperCase()} WORKSPACE</div>
+            {nurseWorkspaceItems.map(({ id, label, icon: Icon, screen: targetScreen, action }) => (
+              <button
+                key={id}
+                className={`wh-side-link ${targetScreen === screen ? "active" : ""}`}
+                disabled={action === "resume" && activeRecord?.status !== "IN_PROGRESS"}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (action === "start") {
+                    startHandover();
+                    return;
+                  }
+                  if (action === "resume") {
+                    if (activeRecord?.status === "IN_PROGRESS") startHandover();
+                    else notify("There is no in-progress handover to resume.");
+                    return;
+                  }
+                  setScreen(targetScreen);
+                }}
+              >
+                <Icon size={18} /><span>{label}</span>
+              </button>
+            ))}
+          </aside>
+        )}
 
         <section className={`wh-content ${isAdmin ? "admin-content" : ""} ${adminWorkspace ? "wh-dashboard-content wh-super-admin-content" : ""}`}>
-          {!isAdmin && (
-            <nav className="wh-nurse-tabs" aria-label="Handover sections">
-              <div className="wh-nurse-tab-list">
-                {nurseScreens.map(({ id, label }) => (
-                  <button key={id} className={screen === id ? "active" : ""} onClick={() => setScreen(id)}>{label}</button>
-                ))}
-              </div>
-              {["briefing", "specialist", "signoff"].includes(screen) && (
-                <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearCurrentForm} disabled={!canEditForm}>
-                  <RotateCcw size={15} /> Clear entire form
-                </button>
-              )}
-            </nav>
+          {!isAdmin && ["briefing", "specialist", "signoff"].includes(screen) && (
+            <div className="wh-nurse-form-toolbar">
+              <button className="wh-button secondary compact wh-clear-entire-form" onClick={clearCurrentForm} disabled={!canEditForm}>
+                <RotateCcw size={15} /> Clear entire form
+              </button>
+            </div>
           )}
 
           {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
@@ -2184,6 +2176,33 @@ export default function WardHandoverApp() {
             </header>
           )}
           <div className={`wh-main ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
+            {screen === "cover" && (
+              <section className="wh-profile-home">
+                <header className="wh-profile-heading">
+                  <span className="wh-profile-avatar"><UserRound size={28} /></span>
+                  <div>
+                    <p className="wh-eyebrow">{wardSectionName} · STAFF PROFILE</p>
+                    <h1>{user.name}</h1>
+                    <p>Your hospital handover workspace and staff details.</p>
+                  </div>
+                </header>
+                <article className="wh-panel wh-profile-card">
+                  <div className="wh-admin-panel-heading">
+                    <strong>YOUR PROFILE</strong>
+                    <span className="wh-record-state signed">{user.accountStatus === "ACTIVE" ? "Active" : user.accountStatus || "Status unavailable"}</span>
+                  </div>
+                  <dl className="wh-profile-details">
+                    <div><dt>Email</dt><dd>{user.email || "Not provided"}</dd></div>
+                    <div><dt>Staff ID</dt><dd>{user.staffNumber || "Not provided"}</dd></div>
+                    <div><dt>Clinical role</dt><dd>{user.staffRole || "Not provided"}</dd></div>
+                    <div><dt>Account role</dt><dd>{user.wardRole || role || "Ward staff"}</dd></div>
+                    <div><dt>Hospital</dt><dd>Barts Health NHS Trust</dd></div>
+                    <div><dt>Ward / section</dt><dd>{wardSectionName}</dd></div>
+                  </dl>
+                </article>
+                <p className="wh-profile-hint">Use the menu to resume a handover, open a previous shift, or start a new briefing.</p>
+              </section>
+            )}
             {screen === "history" && (
               <section className="wh-history-page">
                 <header className="wh-history-heading">
@@ -2414,7 +2433,7 @@ export default function WardHandoverApp() {
                     <StructuredFields fields={[{ key: "flap", label: "FLAP – IGAP" }, { key: "checksFrequency", label: "Checks Frequency" }, { key: "clinicalConcerns", label: "Concerns" }]} values={form} disabled={!canEditForm} onChange={(key, value) => updateForm(key, value)} />
                   </article>
                 </div>
-                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> Cover</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
+                <div className="wh-form-navigation"><button className="wh-button secondary" onClick={() => setScreen("cover")}><ArrowLeft size={17} /> My profile</button><button className="wh-button primary" onClick={() => setScreen("specialist")}>Surgical &amp; Specialist <ArrowRight size={17} /></button></div>
               </section>
             )}
 
