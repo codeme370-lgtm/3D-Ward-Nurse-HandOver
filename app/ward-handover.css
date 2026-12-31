@@ -362,16 +362,58 @@
 }
 
 .wh-user-sidebar {
-  border-right-color: #dce4f1;
+  width: 220px;
+  height: calc(100vh - 64px);
+  flex: 0 0 220px;
+  border-right: 0;
+  background: #1d3c8b;
+  padding: 0 10px 13px;
 }
 
 .wh-user-sidebar .wh-sidebar-heading {
-  line-height: 1.5;
+  margin: 12px 8px 8px;
+  color: #a7b9e8;
+  font-size: 9px;
+  letter-spacing: .1em;
 }
 
 .wh-user-sidebar .wh-side-link {
-  min-height: 44px;
-  font-size: 12px;
+  min-height: 38px;
+  gap: 9px;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: #d2def9;
+  font-size: 11px;
+}
+
+.wh-user-sidebar .wh-side-link + .wh-side-link {
+  margin-top: 3px;
+}
+
+.wh-user-sidebar .wh-side-link svg {
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #385aa5;
+  color: #c3d2f5;
+}
+
+.wh-user-sidebar .wh-side-link:hover {
+  background: #f4f6fb;
+  color: #2447a6;
+}
+
+.wh-user-sidebar .wh-side-link.active {
+  background: #fff;
+  color: #2447a6;
+  font-weight: 700;
+}
+
+.wh-user-sidebar .wh-side-link.active svg,
+.wh-user-sidebar .wh-side-link:hover svg {
+  background: #2447a6;
+  color: #fff;
 }
 
 .wh-nurse-form-toolbar {
