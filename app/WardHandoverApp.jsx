@@ -30,6 +30,7 @@ import {
   HeartPulse,
   LockKeyhole,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Plus,
@@ -53,6 +54,7 @@ const nurseScreens = [
   { id: "history", label: "Handover history", icon: Clock3 },
   { id: "briefing", label: "Briefing", icon: HeartPulse },
   { id: "specialist", label: "Surgical & Specialist", icon: Stethoscope },
+  { id: "followups", label: "Follow-up tasks", icon: ListChecks },
   { id: "signoff", label: "Ward Values & Sign-off", icon: ClipboardCheck },
 ];
 
@@ -64,6 +66,7 @@ const nurseWorkspaceItems = [
   { id: "start", label: "Start briefing", icon: Plus, action: "start" },
   { id: "briefing", label: "Briefing", icon: HeartPulse, screen: "briefing" },
   { id: "specialist", label: "Surgical & Specialist", icon: Stethoscope, screen: "specialist" },
+  { id: "followups", label: "Follow-up tasks", icon: ListChecks, screen: "followups" },
   { id: "signoff", label: "Ward values & sign-off", icon: ClipboardCheck, screen: "signoff" },
 ];
 
@@ -260,13 +263,14 @@ const managerScreens = adminScreens.filter(({ id }) => ["dashboard", "records", 
 const allAccessScreens = [...adminScreens, ...nurseScreens];
 const managerWorkspaceScreens = [...managerScreens, ...nurseScreens];
 const adminWorkspaceScreens = [...adminScreens, ...nurseScreens];
-const auditorWorkspaceScreens = [...adminScreens.filter(({ id }) => id === "audit"), ...nurseScreens];
+const auditorWorkspaceScreens = [...adminScreens.filter(({ id }) => id === "audit"), ...nurseScreens.filter(({ id }) => id !== "followups")];
 
 const screenRoutes = {
   cover: "/handover/cover",
   history: "/handover/history",
   briefing: "/handover/briefing",
   specialist: "/handover/surgical-specialist",
+  followups: "/handover/follow-ups",
   signoff: "/handover/values-signoff",
   dashboard: "/admin/dashboard",
   records: "/admin/handover-records",
@@ -466,6 +470,13 @@ function displayStatus(status) {
 
 function formatDateTime(value) {
   return value ? new Date(value).toLocaleString("en-GB") : "—";
+}
+
+function formatHandoverDate(value) {
+  const date = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(`${date}T12:00:00`).toLocaleDateString("en-GB")
+    : "Unknown date";
 }
 
 function formatProfileDate(value) {
@@ -1042,6 +1053,11 @@ export default function WardHandoverApp() {
   const [form, setForm] = useState(initialForm);
   const [activeRecord, setActiveRecord] = useState(null);
   const [records, setRecords] = useState([]);
+  const [followUpTasks, setFollowUpTasks] = useState([]);
+  const [followUpCandidates, setFollowUpCandidates] = useState([]);
+  const [followUpDraft, setFollowUpDraft] = useState({ description: "", assignedToId: "", dueAt: "" });
+  const [followUpSaving, setFollowUpSaving] = useState(false);
+  const [followUpActionId, setFollowUpActionId] = useState("");
   const [profileSummary, setProfileSummary] = useState({ recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
   const [coverAssignments, setCoverAssignments] = useState([]);
   const [coverCandidates, setCoverCandidates] = useState([]);
@@ -1123,7 +1139,7 @@ export default function WardHandoverApp() {
           : nurseScreens;
   const adminWorkspace = isAdmin && activeScreens.some(({ id }) => id === screen);
   const sidebarScreens = isAdmin
-    ? activeScreens.filter(({ id }) => !nurseScreens.some((nurseScreen) => nurseScreen.id === id))
+    ? activeScreens.filter(({ id }) => id === "followups" || !nurseScreens.some((nurseScreen) => nurseScreen.id === id))
     : activeScreens;
   const isLocked = activeRecord?.status === "SIGNED_OFF";
   const activeHandoverFormConfig = withCardiacArrestConcern(activeRecord?.payload?.formConfigSnapshot || formConfig);
@@ -1135,6 +1151,7 @@ export default function WardHandoverApp() {
     .sort((first, second) => new Date(second.updatedAt || second.createdAt) - new Date(first.updatedAt || first.createdAt))
     .slice(0, 4);
   const pendingCoverCount = coverAssignments.filter((assignment) => assignment.coveringNurseId === user?.id && assignment.status === "PENDING").length;
+  const pendingFollowUpCount = followUpTasks.filter((task) => task.status !== "COMPLETED").length;
   const filteredUsers = useMemo(() => users.filter((item) => {
     const matchesText = `${item.name} ${item.email} ${item.role}`.toLowerCase().includes(search.toLowerCase());
     return matchesText && (userRoleFilter === "All" || item.role === userRoleFilter);
@@ -1734,6 +1751,49 @@ export default function WardHandoverApp() {
     }
   }
 
+  async function createFollowUpTask(event) {
+    event.preventDefault();
+    if (!activeRecord?.id) {
+      notify("Open an in-progress handover before adding a follow-up task.");
+      return;
+    }
+    try {
+      setFollowUpSaving(true);
+      const data = await wardApi("/api/ward/follow-ups", {
+        method: "POST",
+        body: JSON.stringify({
+          handoverId: activeRecord.id,
+          description: followUpDraft.description,
+          assignedToId: followUpDraft.assignedToId,
+          dueAt: followUpDraft.dueAt ? new Date(followUpDraft.dueAt).toISOString() : null,
+        }),
+      });
+      setFollowUpTasks((current) => [data.task, ...current]);
+      setFollowUpDraft({ description: "", assignedToId: "", dueAt: "" });
+      notify("Follow-up task assigned and audit logged.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setFollowUpSaving(false);
+    }
+  }
+
+  async function updateFollowUpTask(task, action) {
+    try {
+      setFollowUpActionId(task.id);
+      const data = await wardApi(`/api/ward/follow-ups/${task.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action }),
+      });
+      setFollowUpTasks((current) => current.map((item) => item.id === task.id ? { ...item, ...data.task } : item));
+      notify(action === "acknowledge" ? "Task acknowledged and audit logged." : "Task completed and audit logged.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setFollowUpActionId("");
+    }
+  }
+
   function deleteHandover(record) {
     if (record.nurseInChargeId !== user?.id || record.rawStatus !== "IN_PROGRESS") return;
     confirmAction("Move this in-progress handover to the restore bin?", "It will be hidden from active records and can be restored by an administrator.", async () => {
@@ -1809,6 +1869,7 @@ export default function WardHandoverApp() {
     && Boolean(activeRecord)
     && !isLocked
     && (role === "All access" || ownsActiveHandover || activeRecord?.isAcceptedCover);
+  const canAddFollowUpTask = canEditForm && activeRecord?.status === "IN_PROGRESS";
   const canSignOffHandover = Boolean(user?.id)
     && Boolean(activeRecord)
     && !isLocked
@@ -1860,6 +1921,8 @@ export default function WardHandoverApp() {
     window.clearTimeout(autoSaveTimer.current);
     setActiveRecord(null);
     setForm({ ...initialForm });
+    setFollowUpTasks([]);
+    setFollowUpCandidates([]);
   }, [user?.id]);
 
   useEffect(() => {
@@ -1893,7 +1956,7 @@ export default function WardHandoverApp() {
   }, [authLoading, user?.id, role]);
 
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading || !user || screen === "followups") return;
     let cancelled = false;
     async function loadScreen() {
       try {
@@ -1965,6 +2028,23 @@ export default function WardHandoverApp() {
     loadScreen();
     return () => { cancelled = true; };
   }, [authLoading, user?.id, role, screen, reportDays, reportShift, reportSection, historyPage]);
+
+  useEffect(() => {
+    if (authLoading || !user || screen !== "followups") return undefined;
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (activeRecord?.id) params.set("handoverId", activeRecord.id);
+    setLoadingScreen(true);
+    wardApi(`/api/ward/follow-ups${params.toString() ? `?${params.toString()}` : ""}`)
+      .then((data) => {
+        if (cancelled) return;
+        setFollowUpTasks(data.tasks || []);
+        setFollowUpCandidates(data.candidates || []);
+      })
+      .catch((error) => { if (!cancelled) notify(error.message); })
+      .finally(() => { if (!cancelled) setLoadingScreen(false); });
+    return () => { cancelled = true; };
+  }, [authLoading, user?.id, screen, activeRecord?.id]);
 
   useEffect(() => {
     if (authLoading || !user || screen !== "records" || !["Ward manager", "Admin", "All access", "Super admin"].includes(role)) return undefined;
@@ -2196,7 +2276,7 @@ export default function WardHandoverApp() {
           <span><strong>Barts Health</strong><small>NHS Trust · Ward 3D</small></span>
         </a>
         <div className="wh-topbar-title">
-          {screen === "cover" ? "My Profile" : screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "signoff" ? "Ward Values & Handover Sign-off" : `${wardUnit} Safety Briefing & Handover`}
+          {screen === "cover" ? "My Profile" : screen === "history" ? "Handover History" : screen === "specialist" ? "Pre / Post Surgery & Specialist Details" : screen === "followups" ? "Follow-up Tasks" : screen === "signoff" ? "Ward Values & Handover Sign-off" : `${wardUnit} Safety Briefing & Handover`}
         </div>
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
@@ -2228,6 +2308,7 @@ export default function WardHandoverApp() {
               <button key={id} className={`wh-side-link ${screen === id ? "active" : ""}`} onClick={() => { setScreen(id); setMenuOpen(false); }}>
                 <Icon size={18} /><span>{label}</span>
                 {id === "users" && pendingCount > 0 && <b className="wh-count">{pendingCount}</b>}
+                {id === "followups" && pendingFollowUpCount > 0 && <b className="wh-count">{pendingFollowUpCount}</b>}
               </button>
             ))}
             {role === "Super admin" && (
@@ -2273,6 +2354,7 @@ export default function WardHandoverApp() {
                   >
                     <Icon size={16} /><span>{label}</span>
                     {id === "profile" && pendingCoverCount > 0 && <b className="wh-count">{pendingCoverCount}</b>}
+                    {id === "followups" && pendingFollowUpCount > 0 && <b className="wh-count">{pendingFollowUpCount}</b>}
                   </button>
                 ))}
               </div>
@@ -2612,6 +2694,147 @@ export default function WardHandoverApp() {
                       <button aria-label="Next history page" disabled={historyPage >= recordPagination.pages} onClick={() => setHistoryPage((page) => page + 1)}>›</button>
                     </nav>
                   </footer>
+                </article>
+              </section>
+            )}
+            {screen === "followups" && (
+              <section className="wh-followups-page">
+                <header className="wh-followups-heading">
+                  <div>
+                    <p className="wh-eyebrow">{wardSectionName.toUpperCase()} · SHIFT CONTINUITY</p>
+                    <h1>Follow-up tasks</h1>
+                    <p>Assign a clear next step to a nurse. Unresolved tasks carry forward into later handovers.</p>
+                  </div>
+                  {activeRecord?.id && (
+                    <button type="button" className="wh-button secondary compact" onClick={() => setScreen("briefing")}>
+                      <FileText size={15} /> Open current handover
+                    </button>
+                  )}
+                  {!activeRecord?.id && (
+                    <button type="button" className="wh-button primary compact" onClick={startHandover}>
+                      <Plus size={15} /> Start a handover
+                    </button>
+                  )}
+                </header>
+
+                {activeRecord && (
+                  <div className="wh-followups-context">
+                    <strong>Current handover</strong>
+                    <span>{activeRecord.shift} shift · {formatHandoverDate(activeRecord.handoverDate)}</span>
+                    <span className={`wh-record-state ${activeRecord.status === "SIGNED_OFF" ? "signed" : "pending"}`}>
+                      {activeRecord.status === "SIGNED_OFF" ? "Signed off" : "In progress"}
+                    </span>
+                  </div>
+                )}
+
+                {canAddFollowUpTask && (
+                  <article className="wh-panel wh-followups-create">
+                    <div className="wh-panel-heading">
+                      <span className="wh-heading-icon blue"><ListChecks size={18} /></span>
+                      <div><h2>Add a follow-up</h2><p>Keep task notes free of patient names and identifiers.</p></div>
+                    </div>
+                    <form className="wh-followups-form" onSubmit={createFollowUpTask}>
+                      <label className="wh-followups-description">
+                        <span>Task</span>
+                        <textarea
+                          value={followUpDraft.description}
+                          onChange={(event) => setFollowUpDraft((current) => ({ ...current, description: event.target.value }))}
+                          required
+                          minLength={3}
+                          maxLength={1000}
+                          rows={3}
+                          placeholder="For example: Confirm pharmacy delivery for bed 4."
+                        />
+                      </label>
+                      <label>
+                        <span>Responsible nurse</span>
+                        <select
+                          value={followUpDraft.assignedToId}
+                          onChange={(event) => setFollowUpDraft((current) => ({ ...current, assignedToId: event.target.value }))}
+                          required
+                        >
+                          <option value="">Select a nurse</option>
+                          {followUpCandidates.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                              {candidate.name}{candidate.staffNumber ? ` · ${candidate.staffNumber}` : ""} ({candidate.role})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Due date and time <small>Optional</small></span>
+                        <input
+                          type="datetime-local"
+                          value={followUpDraft.dueAt}
+                          onChange={(event) => setFollowUpDraft((current) => ({ ...current, dueAt: event.target.value }))}
+                        />
+                      </label>
+                      <div className="wh-followups-submit">
+                        <button type="submit" className="wh-button primary" disabled={followUpSaving || followUpCandidates.length === 0}>
+                          <Plus size={16} /> {followUpSaving ? "Assigning…" : "Assign task"}
+                        </button>
+                      </div>
+                    </form>
+                    {!followUpCandidates.length && <p className="wh-followups-note">No active NIC or Ward staff accounts are available to assign.</p>}
+                  </article>
+                )}
+
+                {!activeRecord && (
+                  <div className="wh-followups-note">
+                    Start or open a handover to add a task. Your outstanding assigned tasks are still listed below.
+                  </div>
+                )}
+
+                <article className="wh-panel wh-followups-list">
+                  <div className="wh-panel-heading">
+                    <div><h2>Outstanding and recent tasks</h2><p>Only the assigned nurse can acknowledge or complete a task.</p></div>
+                    <span className="wh-followups-count">{pendingFollowUpCount} outstanding</span>
+                  </div>
+                  {loadingScreen ? (
+                    <div className="wh-empty">Loading follow-up tasks…</div>
+                  ) : followUpTasks.length ? (
+                    <div className="wh-followups-items">
+                      {followUpTasks.map((task) => {
+                        const isCarriedForward = Boolean(activeRecord?.id && task.sourceHandoverId !== activeRecord.id);
+                        const isOverdue = task.status !== "COMPLETED" && task.dueAt && new Date(task.dueAt).getTime() < Date.now();
+                        return (
+                          <article className={`wh-followup-item ${task.status === "COMPLETED" ? "completed" : ""}`} key={task.id}>
+                            <div className="wh-followup-item-heading">
+                              <div>
+                                <span className={`wh-followup-status ${task.status.toLowerCase()}`}>{task.status === "OPEN" ? "Open" : task.status === "ACKNOWLEDGED" ? "Acknowledged" : "Completed"}</span>
+                                {isCarriedForward && <span className="wh-followup-carried">Carried forward</span>}
+                                {isOverdue && <span className="wh-followup-overdue">Overdue</span>}
+                              </div>
+                              <small>{task.sourceHandover.shift} · {formatHandoverDate(task.sourceHandover.handoverDate)}</small>
+                            </div>
+                            <p className="wh-followup-description">{task.description}</p>
+                            <div className="wh-followup-meta">
+                              <span><strong>Responsible:</strong> {task.assignedTo.name}</span>
+                              <span><strong>Due:</strong> {task.dueAt ? formatDateTime(task.dueAt) : "No due time set"}</span>
+                              {task.status === "ACKNOWLEDGED" && <span><strong>Acknowledged:</strong> {formatDateTime(task.acknowledgedAt)}</span>}
+                              {task.status === "COMPLETED" && <span><strong>Completed:</strong> {formatDateTime(task.completedAt)}</span>}
+                            </div>
+                            {task.assignedToId === user?.id && task.status !== "COMPLETED" && (
+                              <div className="wh-followup-actions">
+                                {task.status === "OPEN" && (
+                                  <button type="button" className="wh-button secondary compact" disabled={followUpActionId === task.id} onClick={() => updateFollowUpTask(task, "acknowledge")}>
+                                    <Check size={15} /> Acknowledge
+                                  </button>
+                                )}
+                                {task.status === "ACKNOWLEDGED" && (
+                                  <button type="button" className="wh-button primary compact" disabled={followUpActionId === task.id} onClick={() => updateFollowUpTask(task, "complete")}>
+                                    <CheckCircle2 size={15} /> Mark complete
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="wh-empty">{loadingScreen ? "Loading follow-up tasks…" : "No outstanding follow-up tasks."}</div>
+                  )}
                 </article>
               </section>
             )}

@@ -22,6 +22,10 @@ model User {
   assignedCovers WardHandoverCover[] @relation("WardHandoverCoverAssigner")
   receivedCovers WardHandoverCover[] @relation("WardHandoverCoverNurse")
   acceptedCovers WardHandoverCover[] @relation("WardHandoverCoverAccepter")
+  assignedFollowUps WardHandoverFollowUp[] @relation("WardHandoverFollowUpAssignee")
+  createdFollowUps WardHandoverFollowUp[] @relation("WardHandoverFollowUpCreator")
+  acknowledgedFollowUps WardHandoverFollowUp[] @relation("WardHandoverFollowUpAcknowledger")
+  completedFollowUps WardHandoverFollowUp[] @relation("WardHandoverFollowUpCompleter")
 
   @@index([wardUnit])
 }
@@ -85,6 +89,7 @@ model WardHandover {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   coverAssignments WardHandoverCoverRecord[]
+  followUpTasks   WardHandoverFollowUp[]
 
   @@index([handoverDate, shift, createdAt])
   @@index([status, handoverDate])
@@ -120,6 +125,33 @@ model WardHandoverCoverRecord {
 
   @@id([coverId, handoverId])
   @@index([handoverId])
+}
+
+model WardHandoverFollowUp {
+  id                String        @id @default(cuid())
+  wardUnit          String
+  sourceHandoverId  String
+  assignedToId      String
+  createdById       String
+  description       String
+  dueAt             DateTime?
+  status            String        @default("OPEN")
+  acknowledgedById  String?
+  acknowledgedAt    DateTime?
+  completedById     String?
+  completedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  sourceHandover    WardHandover  @relation(fields: [sourceHandoverId], references: [id], onDelete: Cascade)
+  assignedTo        User          @relation("WardHandoverFollowUpAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  createdBy         User          @relation("WardHandoverFollowUpCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  acknowledgedBy    User?         @relation("WardHandoverFollowUpAcknowledger", fields: [acknowledgedById], references: [id], onDelete: Restrict)
+  completedBy       User?         @relation("WardHandoverFollowUpCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+
+  @@index([wardUnit, status, dueAt])
+  @@index([sourceHandoverId, createdAt])
+  @@index([assignedToId, status])
+  @@index([createdById, status])
 }
 
 model WardAuditEvent {

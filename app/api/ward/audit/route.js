@@ -53,7 +53,7 @@ async function getAuditData(filters, wardUnit, { paginate = true } = {}) {
   ]);
   const actorIds = [...new Set(events.flatMap((event) => {
     const details = event.details && typeof event.details === "object" ? event.details : {};
-    return [event.actorUserId, details.affectedUserId, details.approvedUserId, details.assignedById, details.coveringNurseId]
+    return [event.actorUserId, details.affectedUserId, details.approvedUserId, details.assignedById, details.coveringNurseId, details.assignedToId]
       .filter((id) => typeof id === "string");
   }))];
   const recordIds = [...new Set(events.map((event) => event.recordId).filter(Boolean))];
@@ -84,6 +84,9 @@ async function getAuditData(filters, wardUnit, { paginate = true } = {}) {
         ? details.coveringNurseName || names.get(details.coveringNurseId)
         : names.get(details.assignedById);
       detail = `${handoverCount} handover${handoverCount === 1 ? "" : "s"}${Number.isFinite(openCount) ? ` · ${openCount} open` : ""}${otherNurse ? ` · ${otherNurse}` : ""}`;
+    }
+    if (event.action === "Follow-up task created") {
+      detail = `${detail} · Assigned to ${names.get(details.assignedToId) || "a ward nurse"}`;
     }
     return {
       id: event.id,
