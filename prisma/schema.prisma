@@ -7,18 +7,21 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  staffNumber   String?   @unique
-  staffRole     String?
-  wardUnit      String    @default("3D")
-  password      String
-  role          String    @default("Ward staff")
-  accountStatus String    @default("ACTIVE")
-  lastSignInAt  DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  staffNumber    String?   @unique
+  staffRole      String?
+  wardUnit       String    @default("3D")
+  password       String
+  role           String    @default("Ward staff")
+  accountStatus  String    @default("ACTIVE")
+  lastSignInAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  assignedCovers WardHandoverCover[] @relation("WardHandoverCoverAssigner")
+  receivedCovers WardHandoverCover[] @relation("WardHandoverCoverNurse")
+  acceptedCovers WardHandoverCover[] @relation("WardHandoverCoverAccepter")
 
   @@index([wardUnit])
 }
@@ -81,11 +84,42 @@ model WardHandover {
   deletedAt       DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  coverAssignments WardHandoverCoverRecord[]
 
   @@index([handoverDate, shift, createdAt])
   @@index([status, handoverDate])
   @@index([wardUnit, handoverDate])
   @@index([wardUnit, deletedAt, handoverDate])
+}
+
+model WardHandoverCover {
+  id              String                    @id @default(cuid())
+  wardUnit        String
+  assignedById    String
+  coveringNurseId String
+  acceptedById    String?
+  status          String                    @default("PENDING")
+  assignedAt      DateTime                  @default(now())
+  respondedAt     DateTime?
+  endedAt         DateTime?
+  assignedBy      User                      @relation("WardHandoverCoverAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  coveringNurse   User                      @relation("WardHandoverCoverNurse", fields: [coveringNurseId], references: [id], onDelete: Restrict)
+  acceptedBy      User?                     @relation("WardHandoverCoverAccepter", fields: [acceptedById], references: [id], onDelete: Restrict)
+  handovers       WardHandoverCoverRecord[]
+
+  @@index([wardUnit, status, assignedAt])
+  @@index([assignedById, status])
+  @@index([coveringNurseId, status])
+}
+
+model WardHandoverCoverRecord {
+  coverId    String
+  handoverId String
+  cover      WardHandoverCover @relation(fields: [coverId], references: [id], onDelete: Cascade)
+  handover   WardHandover      @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+
+  @@id([coverId, handoverId])
+  @@index([handoverId])
 }
 
 model WardAuditEvent {

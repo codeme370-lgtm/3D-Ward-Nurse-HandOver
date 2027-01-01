@@ -1043,6 +1043,11 @@ export default function WardHandoverApp() {
   const [activeRecord, setActiveRecord] = useState(null);
   const [records, setRecords] = useState([]);
   const [profileSummary, setProfileSummary] = useState({ recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
+  const [coverAssignments, setCoverAssignments] = useState([]);
+  const [coverCandidates, setCoverCandidates] = useState([]);
+  const [coverableOpenCount, setCoverableOpenCount] = useState(0);
+  const [coverSelectedNurseId, setCoverSelectedNurseId] = useState("");
+  const [coverActionBusy, setCoverActionBusy] = useState(false);
   const [recordFiltersDraft, setRecordFiltersDraft] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordFilters, setRecordFilters] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordPagination, setRecordPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
@@ -1096,6 +1101,8 @@ export default function WardHandoverApp() {
   const autoSaveQueue = useRef(Promise.resolve());
   const handoverLoadVersion = useRef(0);
   const startingHandover = useRef(false);
+  const skipNextHandoverLoad = useRef(false);
+  const preserveHandoverOnNavigation = useRef(false);
   const currentFormOwnerId = useRef(user?.id);
   const inactivityAudioContext = useRef(null);
 
@@ -1127,6 +1134,7 @@ export default function WardHandoverApp() {
   const profileRecentActivity = [...profileSummary.recentRecords]
     .sort((first, second) => new Date(second.updatedAt || second.createdAt) - new Date(first.updatedAt || first.createdAt))
     .slice(0, 4);
+  const pendingCoverCount = coverAssignments.filter((assignment) => assignment.coveringNurseId === user?.id && assignment.status === "PENDING").length;
   const filteredUsers = useMemo(() => users.filter((item) => {
     const matchesText = `${item.name} ${item.email} ${item.role}`.toLowerCase().includes(search.toLowerCase());
     return matchesText && (userRoleFilter === "All" || item.role === userRoleFilter);
@@ -1134,6 +1142,13 @@ export default function WardHandoverApp() {
   const filteredAudit = audit;
 
   function setScreen(nextScreen) {
+    if (
+      preserveHandoverOnNavigation.current
+      && screen !== nextScreen
+      && ["briefing", "specialist", "signoff"].includes(nextScreen)
+    ) {
+      skipNextHandoverLoad.current = true;
+    }
     setScreenState(nextScreen);
     const route = screenRoutes[nextScreen];
     if (route && pathname !== route) router.push(route, { scroll: false });
@@ -1162,6 +1177,54 @@ export default function WardHandoverApp() {
   function notify(message) {
     setToast(message);
     window.setTimeout(() => setToast(""), 3200);
+  }
+
+  async function loadProfileSummary(isActive = () => true) {
+    const today = getLocalDate();
+    const coverData = await wardApi(`/api/ward/cover?date=${today}`);
+    if (!isActive()) return;
+    setProfileSummary(coverData.profileSummary || { recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
+    setCoverAssignments(coverData.assignments || []);
+    setCoverCandidates(coverData.candidates || []);
+    setCoverableOpenCount(coverData.coverableOpenCount || 0);
+  }
+
+  async function assignHandoverCover(event) {
+    event.preventDefault();
+    if (!coverSelectedNurseId) {
+      notify("Choose a nurse to request cover.");
+      return;
+    }
+    setCoverActionBusy(true);
+    try {
+      const data = await wardApi("/api/ward/cover", {
+        method: "POST",
+        body: JSON.stringify({ coveringNurseId: coverSelectedNurseId }),
+      });
+      setCoverSelectedNurseId("");
+      await loadProfileSummary();
+      notify(`Cover requested for ${data.assignment.handovers.length} open handover${data.assignment.handovers.length === 1 ? "" : "s"}.`);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setCoverActionBusy(false);
+    }
+  }
+
+  async function respondToCoverRequest(assignmentId, action) {
+    setCoverActionBusy(true);
+    try {
+      const data = await wardApi(`/api/ward/cover/${assignmentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action }),
+      });
+      await loadProfileSummary();
+      notify(data.message);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setCoverActionBusy(false);
+    }
   }
 
   async function loadUsers() {
@@ -1412,6 +1475,7 @@ export default function WardHandoverApp() {
       return;
     }
     if (startingHandover.current) return;
+    preserveHandoverOnNavigation.current = false;
     startingHandover.current = true;
     const formOwnerId = user?.id;
     const loadVersion = ++handoverLoadVersion.current;
@@ -1644,6 +1708,32 @@ export default function WardHandoverApp() {
     }
   }
 
+  async function openHandoverForEditing(record) {
+    const loadVersion = ++handoverLoadVersion.current;
+    try {
+      const data = await wardApi(`/api/ward/handovers?id=${record.id}`);
+      if (loadVersion !== handoverLoadVersion.current || currentFormOwnerId.current !== user?.id) return;
+      if (data.record.status !== "IN_PROGRESS") {
+        notify("This handover is no longer open.");
+        return;
+      }
+      setActiveRecord(data.record);
+      setForm({
+        ...initialForm,
+        ...(data.record.payload || {}),
+        date: String(data.record.handoverDate).slice(0, 10),
+        shift: data.record.shift,
+        nic: data.record.payload?.nic || data.record.nurseInChargeName || user.name,
+      });
+      preserveHandoverOnNavigation.current = true;
+      skipNextHandoverLoad.current = true;
+      setMenuOpen(false);
+      setScreen("briefing");
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+
   function deleteHandover(record) {
     if (record.nurseInChargeId !== user?.id || record.rawStatus !== "IN_PROGRESS") return;
     confirmAction("Move this in-progress handover to the restore bin?", "It will be hidden from active records and can be restored by an administrator.", async () => {
@@ -1718,13 +1808,14 @@ export default function WardHandoverApp() {
   const canEditForm = Boolean(user?.id)
     && Boolean(activeRecord)
     && !isLocked
-    && (role === "All access" || ownsActiveHandover);
+    && (role === "All access" || ownsActiveHandover || activeRecord?.isAcceptedCover);
   const canSignOffHandover = Boolean(user?.id)
     && Boolean(activeRecord)
     && !isLocked
     && (
       role === "All access"
       || ownsActiveHandover
+      || (activeRecord?.isAcceptedCover && role === "NIC")
       || (role === "NIC" && activeRecord.nurseInChargeRole === "Ward staff")
     );
 
@@ -1856,26 +1947,14 @@ export default function WardHandoverApp() {
             setRecordPagination(data.pagination || { page: historyPage, pageSize: 250, total: 0, pages: 0 });
           }
         } else if (["briefing", "specialist", "signoff"].includes(screen)) {
-          await loadCurrentHandover();
+          if (skipNextHandoverLoad.current || preserveHandoverOnNavigation.current) skipNextHandoverLoad.current = false;
+          else await loadCurrentHandover();
         } else if (screen === "cover") {
           setProfileSummary({ recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
-          const today = getLocalDate();
-          const [recentData, openData, completedData, totalData] = await Promise.all([
-            wardApi("/api/ward/handovers?mine=true&limit=25&page=1"),
-            wardApi("/api/ward/handovers?mine=true&status=IN_PROGRESS&limit=10&page=1"),
-            wardApi(`/api/ward/handovers?mine=true&date=${today}&status=SIGNED_OFF&limit=1&page=1`),
-            wardApi("/api/ward/handovers?mine=true&limit=1&page=1"),
-          ]);
-          if (!cancelled) {
-            setProfileSummary({
-              recentRecords: recentData.records || [],
-              openRecords: openData.records || [],
-              total: totalData.pagination?.total || 0,
-              openTotal: openData.pagination?.total || 0,
-              completedToday: completedData.pagination?.total || 0,
-            });
-          }
-          await loadCurrentHandover();
+          setCoverAssignments([]);
+          setCoverCandidates([]);
+          setCoverableOpenCount(0);
+          await Promise.all([loadProfileSummary(() => !cancelled), loadCurrentHandover()]);
         }
       } catch (error) {
         if (!cancelled) notify(error.message);
@@ -2173,6 +2252,7 @@ export default function WardHandoverApp() {
                 aria-current={targetScreen === screen && id !== "history" ? "page" : undefined}
               >
                 <Icon size={18} /><span>{label}</span>
+                {id === "profile" && pendingCoverCount > 0 && <b className="wh-count">{pendingCoverCount}</b>}
               </button>
             ))}
           </aside>
@@ -2192,6 +2272,7 @@ export default function WardHandoverApp() {
                     aria-current={targetScreen === screen && id !== "history" ? "page" : undefined}
                   >
                     <Icon size={16} /><span>{label}</span>
+                    {id === "profile" && pendingCoverCount > 0 && <b className="wh-count">{pendingCoverCount}</b>}
                   </button>
                 ))}
               </div>
@@ -2248,7 +2329,7 @@ export default function WardHandoverApp() {
                 <div className="wh-profile-stats" aria-label="Your handover summary">
                   <article className="wh-panel wh-profile-stat">
                     <strong>{profileSummary.openTotal}</strong>
-                    <span>Open handovers</span>
+                    <span>Open handovers available</span>
                   </article>
                   <article className="wh-panel wh-profile-stat">
                     <strong>{profileSummary.completedToday}</strong>
@@ -2256,35 +2337,141 @@ export default function WardHandoverApp() {
                   </article>
                   <article className="wh-panel wh-profile-stat">
                     <strong>{profileSummary.total}</strong>
-                    <span>Your handovers on record</span>
+                    <span>Handover records available</span>
                   </article>
                 </div>
 
                 <div className="wh-profile-layout">
                   <div className="wh-profile-primary">
                     <article className="wh-panel wh-profile-section">
-                      <div className="wh-profile-section-heading"><h2>My open handovers</h2><span>{profileSummary.openTotal}</span></div>
+                      <div className="wh-profile-section-heading"><h2>Open handovers</h2><span>{profileSummary.openTotal}</span></div>
                       <div className="wh-table-wrap">
                         <table className="wh-table wh-profile-open-table">
-                          <thead><tr><th>Shift</th><th>Date</th><th>Status</th><th>Last updated</th></tr></thead>
+                          <thead><tr><th>Shift</th><th>Date</th><th>Status</th><th>Last updated</th><th>Action</th></tr></thead>
                           <tbody>{profileSummary.openRecords.map((record) => (
                             <tr key={record.id}>
                               <td>{record.shift}</td>
                               <td>{formatProfileDate(record.handoverDate)}</td>
                               <td><span className="wh-record-state pending">In progress</span></td>
                               <td>{formatProfileDateTime(record.updatedAt || record.createdAt)}</td>
+                              <td><button className="wh-button secondary compact" type="button" onClick={() => openHandoverForEditing(record)}>Open</button></td>
                             </tr>
                           ))}</tbody>
                         </table>
                         {!profileSummary.openRecords.length && (
-                          <div className="wh-empty">{loadingScreen ? "Loading your handovers…" : "You have no open handovers."}</div>
+                          <div className="wh-empty">{loadingScreen ? "Loading handovers…" : "No open handovers are available."}</div>
                         )}
                       </div>
                     </article>
 
                     <article className="wh-panel wh-profile-section wh-profile-cover-note">
-                      <div className="wh-profile-section-heading"><h2>Handover cover</h2><span>Not configured</span></div>
-                      <p>Cover-nurse assignments are not stored in this workspace. Open handovers remain associated with the nurse who created them.</p>
+                      <div className="wh-profile-section-heading"><h2>Handover cover</h2><span>{coverableOpenCount} available to assign</span></div>
+                      <p>Request a colleague to cover your unassigned open handovers. They must accept before they can access or update them; original ownership is retained.</p>
+                      {coverCandidates.length && coverableOpenCount > 0 ? (
+                        <form className="wh-profile-cover-form" onSubmit={assignHandoverCover}>
+                          <label>
+                            <span>Covering nurse</span>
+                            <select value={coverSelectedNurseId} onChange={(event) => setCoverSelectedNurseId(event.target.value)}>
+                              <option value="">Select an active nurse</option>
+                              {coverCandidates.map((candidate) => (
+                                <option value={candidate.id} key={candidate.id}>
+                                  {candidate.name}{candidate.staffNumber ? ` · ${candidate.staffNumber}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button className="wh-button primary compact" type="submit" disabled={coverActionBusy || !coverSelectedNurseId || coverableOpenCount === 0}>
+                            {coverActionBusy ? "Saving…" : `Request cover for ${coverableOpenCount} handover${coverableOpenCount === 1 ? "" : "s"}`}
+                          </button>
+                        </form>
+                      ) : coverableOpenCount === 0 ? (
+                        <p>No unassigned open handovers are available for cover.</p>
+                      ) : <p>No other active nurses are available in this ward.</p>}
+                      {coverAssignments.length ? (
+                        <ul className="wh-profile-cover-requests">
+                          {coverAssignments.map((assignment) => {
+                            const isRecipient = assignment.coveringNurseId === user.id;
+                            const linkedHandovers = assignment.handovers
+                              .map(({ handover }) => handover)
+                              .filter((handover) => !handover.deletedAt);
+                            const openHandovers = linkedHandovers.filter((handover) => handover.status === "IN_PROGRESS");
+                            const statusLabel = {
+                              PENDING: "Awaiting acceptance",
+                              ACCEPTED: "Accepted",
+                              DECLINED: "Declined",
+                              CANCELLED: "Cancelled",
+                              EXPIRED: "Expired",
+                              ENDED: "Ended",
+                            }[assignment.status] || assignment.status;
+                            return (
+                              <li key={assignment.id}>
+                                <div className="wh-profile-cover-title">
+                                  <strong>{isRecipient ? `Cover request from ${assignment.assignedBy.name}` : `Covering ${assignment.coveringNurse.name}`}</strong>
+                                  <span className={`wh-profile-cover-status ${assignment.status.toLowerCase()}`}>{statusLabel}</span>
+                                </div>
+                                <p>
+                                  Requested {formatProfileDateTime(assignment.assignedAt)} · {openHandovers.length} of {linkedHandovers.length} handover{linkedHandovers.length === 1 ? "" : "s"} still open
+                                </p>
+                                {assignment.status === "ACCEPTED" && (
+                                  <p className="wh-profile-cover-response">
+                                    Accepted by {assignment.acceptedBy?.name || assignment.coveringNurse.name} · {formatProfileDateTime(assignment.respondedAt)}
+                                  </p>
+                                )}
+                                {assignment.status === "DECLINED" && (
+                                  <p className="wh-profile-cover-response">
+                                    Declined by {assignment.coveringNurse.name} · {formatProfileDateTime(assignment.respondedAt)}
+                                  </p>
+                                )}
+                                {assignment.status === "CANCELLED" && (
+                                  <p className="wh-profile-cover-response">
+                                    Cancelled by {assignment.assignedBy.name} · {formatProfileDateTime(assignment.respondedAt)}
+                                  </p>
+                                )}
+                                {assignment.status === "EXPIRED" && (
+                                  <p className="wh-profile-cover-response">Expired · {formatProfileDateTime(assignment.respondedAt)}</p>
+                                )}
+                                {assignment.status === "ENDED" && (
+                                  <p className="wh-profile-cover-response">Ended · {formatProfileDateTime(assignment.endedAt)}</p>
+                                )}
+                                {openHandovers.length > 0 && (
+                                  <ul className="wh-profile-covered-records">
+                                    {openHandovers.map((handover) => (
+                                      <li key={handover.id}>{handover.shift} · {formatProfileDate(handover.handoverDate)} · Open</li>
+                                    ))}
+                                  </ul>
+                                )}
+                                {isRecipient && assignment.status === "PENDING" && (
+                                  <div className="wh-profile-cover-actions">
+                                    <button className="wh-button primary compact" type="button" disabled={coverActionBusy} onClick={() => respondToCoverRequest(assignment.id, "accept")}>Accept</button>
+                                    <button className="wh-button secondary compact" type="button" disabled={coverActionBusy} onClick={() => respondToCoverRequest(assignment.id, "decline")}>Decline</button>
+                                  </div>
+                                )}
+                                {!isRecipient && assignment.status === "PENDING" && (
+                                  <div className="wh-profile-cover-actions">
+                                    <button className="wh-button secondary compact" type="button" disabled={coverActionBusy} onClick={() => respondToCoverRequest(assignment.id, "cancel")}>Cancel request</button>
+                                  </div>
+                                )}
+                                {assignment.status === "ACCEPTED" && (
+                                  <div className="wh-profile-cover-actions">
+                                    <button
+                                      className="wh-button secondary compact"
+                                      type="button"
+                                      disabled={coverActionBusy}
+                                      onClick={() => confirmAction(
+                                        "End this cover assignment?",
+                                        "The covering nurse will immediately lose access to the remaining open handovers.",
+                                        () => respondToCoverRequest(assignment.id, "end"),
+                                      )}
+                                    >
+                                      End cover
+                                    </button>
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : <p>No cover requests yet.</p>}
                     </article>
 
                     <article className="wh-panel wh-profile-section">
@@ -2306,7 +2493,7 @@ export default function WardHandoverApp() {
                     </article>
 
                     <article className="wh-panel wh-profile-section">
-                      <div className="wh-profile-section-heading"><h2>Recent activity</h2><span>From your handovers</span></div>
+                      <div className="wh-profile-section-heading"><h2>Recent handover activity</h2><span>Your accessible records</span></div>
                       {profileRecentActivity.length ? (
                         <ul className="wh-profile-activity">
                           {profileRecentActivity.map((record) => (
@@ -2327,7 +2514,7 @@ export default function WardHandoverApp() {
                         <>
                           <strong>{[...new Set(profileTodayRecords.map((record) => record.shift))].join(", ")}</strong>
                           <p>{wardSectionName}</p>
-                          <small>Handover activity recorded for {user.name}.</small>
+                          <small>Handover activity recorded for this account.</small>
                         </>
                       ) : (
                         <>
@@ -2364,7 +2551,7 @@ export default function WardHandoverApp() {
                   <div>
                     <p className="wh-eyebrow">WARD 3D · READ ONLY</p>
                     <h1>Handover history</h1>
-                    <p>{["NIC", "All access"].includes(role) ? "Browse ward handovers by year, month and day. Select a row to view or print the completed form." : "View handovers you started. You can delete only your own in-progress handovers."}</p>
+                    <p>{["NIC", "All access"].includes(role) ? "Browse ward handovers by year, month and day. Select a row to view or print the completed form." : "View handovers you started and open handovers assigned to you for cover. You can delete only your own in-progress handovers."}</p>
                   </div>
                 </header>
                 <article className="wh-panel wh-history-panel">

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { buildHandoverPdf, HANDOVER_PDF_LAYOUT_MARKER } from "@/lib/wardPdf";
+import { hasAcceptedCoverForHandover } from "@/lib/wardCover";
 
 export async function GET(request, { params }) {
   try {
@@ -13,14 +14,14 @@ export async function GET(request, { params }) {
     const canViewAllHandovers = hasWardRole(user, ["NIC", "Ward manager", "Admin"])
       || user.wardRole === "Super admin";
     const record = await prisma.wardHandover.findUnique({
-      where: {
-        id,
-        wardUnit: user.wardUnit,
-        deletedAt: null,
-        ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
-      },
+      where: { id, wardUnit: user.wardUnit, deletedAt: null },
     });
-    if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
+    const hasCoverAccess = record && !canViewAllHandovers && record.nurseInChargeId !== user.id
+      ? await hasAcceptedCoverForHandover(user.id, user.wardUnit, id)
+      : false;
+    if (!record || (!canViewAllHandovers && record.nurseInChargeId !== user.id && !hasCoverAccess)) {
+      return NextResponse.json({ error: "Handover not found." }, { status: 404 });
+    }
     if (record.status !== "SIGNED_OFF") {
       return NextResponse.json({ error: "A PDF is available only after the handover is signed off." }, { status: 409 });
     }

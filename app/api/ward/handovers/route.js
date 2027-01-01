@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
+import { getAcceptedCoverHandoverIds } from "@/lib/wardCover";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 const shifts = ["Early", "Late", "Night", "Day shift", "Night shift"];
@@ -60,12 +61,32 @@ export async function GET(request) {
           take: 250,
         })
       : [];
+    const restrictToMine = !canViewAllHandovers || search.get("mine") === "true";
+    const coveredHandoverIds = await getAcceptedCoverHandoverIds(user.id, user.wardUnit);
+    const coveredHandoverIdSet = new Set(coveredHandoverIds);
+    const accessFilter = {
+      OR: [
+        { nurseInChargeId: user.id },
+        { id: { in: coveredHandoverIds } },
+      ],
+    };
+    const additionalFilters = [];
+    if (restrictToMine) additionalFilters.push(accessFilter);
+    if (searchText) {
+      additionalFilters.push({
+        OR: [
+          { id: { contains: searchText, mode: "insensitive" } },
+          ...(matchedUsers.length ? [{ nurseInChargeId: { in: matchedUsers.map((item) => item.id) } }] : []),
+          ...(searchDate ? [{ handoverDate: searchDate }] : []),
+        ],
+      });
+    }
     const where = id
       ? {
           id,
           wardUnit: user.wardUnit,
           deletedAt: null,
-          ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
+          ...(restrictToMine ? accessFilter : {}),
         }
       : {
           wardUnit: user.wardUnit,
@@ -78,16 +99,7 @@ export async function GET(request) {
           } : {}),
           ...(search.get("shift") && search.get("shift") !== "All" ? { shift: search.get("shift") } : {}),
           ...(search.get("status") && search.get("status") !== "All" ? { status: search.get("status") } : {}),
-          ...(!id && (!canViewAllHandovers || search.get("mine") === "true")
-            ? { nurseInChargeId: user.id }
-            : {}),
-          ...(searchText ? {
-            OR: [
-              { id: { contains: searchText, mode: "insensitive" } },
-              ...(matchedUsers.length ? [{ nurseInChargeId: { in: matchedUsers.map((item) => item.id) } }] : []),
-              ...(searchDate ? [{ handoverDate: searchDate }] : []),
-            ],
-          } : {}),
+          ...(additionalFilters.length ? { AND: additionalFilters } : {}),
         };
     const limit = Math.min(Math.max(Number(search.get("limit")) || 100, 1), 250);
     const page = Math.max(Number.parseInt(search.get("page") || "1", 10) || 1, 1);
@@ -121,6 +133,7 @@ export async function GET(request) {
     const roles = new Map(wardUsers.map((wardUser) => [wardUser.id, normalizeWardRole(wardUser.staffRole) || normalizeWardRole(wardUser.role)]));
     const recordsWithNames = records.map((record) => ({
       ...record,
+      isAcceptedCover: coveredHandoverIdSet.has(record.id),
       nurseInChargeName: names.get(record.nurseInChargeId) || "Unknown",
       nurseInChargeRole: roles.get(record.nurseInChargeId) || null,
       outgoingNicName: record.outgoingNicId ? names.get(record.outgoingNicId) || "Unknown" : null,

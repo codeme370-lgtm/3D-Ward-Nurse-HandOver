@@ -53,7 +53,8 @@ async function getAuditData(filters, wardUnit, { paginate = true } = {}) {
   ]);
   const actorIds = [...new Set(events.flatMap((event) => {
     const details = event.details && typeof event.details === "object" ? event.details : {};
-    return [event.actorUserId, details.affectedUserId, details.approvedUserId].filter((id) => typeof id === "string");
+    return [event.actorUserId, details.affectedUserId, details.approvedUserId, details.assignedById, details.coveringNurseId]
+      .filter((id) => typeof id === "string");
   }))];
   const recordIds = [...new Set(events.map((event) => event.recordId).filter(Boolean))];
   const [actors, handovers] = await Promise.all([
@@ -76,6 +77,14 @@ async function getAuditData(filters, wardUnit, { paginate = true } = {}) {
     if (event.action === "Settings changed" && details.key) detail = `Updated ${details.key}`;
     if (event.action === "Role changed" && details.affectedUserId) detail = names.get(details.affectedUserId) || "User access updated";
     if (event.action === "Failed sign-in" && details.attempts) detail = `${details.attempts} attempts`;
+    if (event.action.startsWith("Cover ")) {
+      const handoverCount = Number(details.handoverCount) || 0;
+      const openCount = Number(details.openHandoverCount);
+      const otherNurse = event.action === "Cover assigned"
+        ? details.coveringNurseName || names.get(details.coveringNurseId)
+        : names.get(details.assignedById);
+      detail = `${handoverCount} handover${handoverCount === 1 ? "" : "s"}${Number.isFinite(openCount) ? ` · ${openCount} open` : ""}${otherNurse ? ` · ${otherNurse}` : ""}`;
+    }
     return {
       id: event.id,
       createdAt: event.createdAt,

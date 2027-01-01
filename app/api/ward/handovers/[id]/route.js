@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getWardOperationalRole, getWardUser, hasWardRole, jsonObject, normalizeWardRole, writeWardAudit } from "@/lib/wardAuth";
 import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
 import { buildHandoverPdf } from "@/lib/wardPdf";
+import { hasAcceptedCoverForHandover } from "@/lib/wardCover";
 
 const handoverReaders = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
 const canManageHandoverRecords = (user) => hasWardRole(user, ["Ward manager", "Admin"])
@@ -37,12 +38,7 @@ export async function GET(request, { params }) {
       || user?.wardRole === "Super admin";
     const { id } = await params;
     const record = await prisma.wardHandover.findUnique({
-      where: {
-        id,
-        wardUnit: user.wardUnit,
-        deletedAt: null,
-        ...(!canViewAllHandovers ? { nurseInChargeId: user.id } : {}),
-      },
+      where: { id, wardUnit: user.wardUnit, deletedAt: null },
       select: {
         id: true,
         handoverDate: true,
@@ -58,9 +54,14 @@ export async function GET(request, { params }) {
         updatedAt: true,
       },
     });
-    if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
+    const hasCoverAccess = record && record.nurseInChargeId !== user.id
+      ? await hasAcceptedCoverForHandover(user.id, user.wardUnit, id)
+      : false;
+    if (!record || (!canViewAllHandovers && record.nurseInChargeId !== user.id && !hasCoverAccess)) {
+      return NextResponse.json({ error: "Handover not found." }, { status: 404 });
+    }
     await writeWardAudit({ user, request, action: "Opened", recordId: id });
-    return NextResponse.json({ record });
+    return NextResponse.json({ record: { ...record, isAcceptedCover: hasCoverAccess } });
   } catch (error) {
     console.error("Unable to open Ward 3D handover:", error);
     return NextResponse.json({ error: "Unable to open this handover." }, { status: 500 });
@@ -137,7 +138,11 @@ export async function PATCH(request, { params }) {
       select: { id: true, status: true, nurseInChargeId: true, payload: true, updatedAt: true },
     });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
-    if (record.nurseInChargeId !== user.id && !hasWardRole(user, ["All access"])) {
+    const canEditAnyHandover = hasWardRole(user, ["All access"]);
+    const hasCoverAccess = record.nurseInChargeId !== user.id && !canEditAnyHandover
+      ? await hasAcceptedCoverForHandover(user.id, user.wardUnit, id)
+      : false;
+    if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !hasCoverAccess) {
       return NextResponse.json({ error: "You can only edit a handover that you started." }, { status: 403 });
     }
     if (record.status !== "IN_PROGRESS") {
@@ -204,13 +209,17 @@ export async function POST(request, { params }) {
     const record = await prisma.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
     if (!record) return NextResponse.json({ error: "Handover not found." }, { status: 404 });
     const canEditAnyHandover = hasWardRole(user, ["All access"]);
+    const hasCoverAccess = record.nurseInChargeId !== user.id && !canEditAnyHandover
+      ? await hasAcceptedCoverForHandover(user.id, user.wardUnit, id)
+      : false;
     const starter = record.nurseInChargeId !== user.id && !canEditAnyHandover
       ? await prisma.user.findFirst({ where: { id: record.nurseInChargeId, wardUnit: user.wardUnit }, select: { role: true, staffRole: true } })
       : null;
     const starterRole = normalizeWardRole(starter?.staffRole) || normalizeWardRole(starter?.role);
     const canSignOffWardStaffHandover = getWardOperationalRole(user) === "NIC" && starterRole === "Ward staff";
-    if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !canSignOffWardStaffHandover) {
-      return NextResponse.json({ error: "Only the handover starter, an authorised NIC for a Ward staff handover, or All access can sign it off." }, { status: 403 });
+    const canSignOffAsCover = hasCoverAccess && getWardOperationalRole(user) === "NIC";
+    if (record.nurseInChargeId !== user.id && !canEditAnyHandover && !canSignOffWardStaffHandover && !canSignOffAsCover) {
+      return NextResponse.json({ error: "Only the handover starter, an authorised NIC for a Ward staff handover, an accepted cover NIC, or All access can sign it off." }, { status: 403 });
     }
     if (record.status !== "IN_PROGRESS") {
       return NextResponse.json({ error: "This handover has already been signed off and locked." }, { status: 409 });
@@ -236,7 +245,7 @@ export async function POST(request, { params }) {
 
     const updated = await prisma.$transaction(async (transaction) => {
       const current = await transaction.wardHandover.findUnique({ where: { id, wardUnit: user.wardUnit, deletedAt: null } });
-      if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && current.nurseInChargeId !== user.id)) return { conflict: true };
+      if (!current || current.status !== "IN_PROGRESS" || (!canEditAnyHandover && !canSignOffWardStaffHandover && !canSignOffAsCover && current.nurseInChargeId !== user.id)) return { conflict: true };
       const payload = jsonObject(current.payload);
       const checks = jsonObject(payload.checks);
       const normalizedChecks = Object.fromEntries(signoffCheckIds.map((check) => [check, checks[check] === true ? true : "NA"]));
@@ -258,7 +267,7 @@ export async function POST(request, { params }) {
           id,
           wardUnit: user.wardUnit,
           deletedAt: null,
-          ...(!canEditAnyHandover && !canSignOffWardStaffHandover ? { nurseInChargeId: user.id } : {}),
+          ...(!canEditAnyHandover && !canSignOffWardStaffHandover && !canSignOffAsCover ? { nurseInChargeId: user.id } : {}),
           status: "IN_PROGRESS",
           updatedAt: current.updatedAt,
         },
