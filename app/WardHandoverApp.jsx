@@ -468,6 +468,16 @@ function formatDateTime(value) {
   return value ? new Date(value).toLocaleString("en-GB") : "—";
 }
 
+function formatProfileDate(value) {
+  return value
+    ? new Date(`${String(value).slice(0, 10)}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
+    : "—";
+}
+
+function formatProfileDateTime(value) {
+  return value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+}
+
 function shortName(value) {
   const name = String(value || "").trim();
   const parts = name.split(/\s+/);
@@ -1032,6 +1042,7 @@ export default function WardHandoverApp() {
   const [form, setForm] = useState(initialForm);
   const [activeRecord, setActiveRecord] = useState(null);
   const [records, setRecords] = useState([]);
+  const [profileSummary, setProfileSummary] = useState({ recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
   const [recordFiltersDraft, setRecordFiltersDraft] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordFilters, setRecordFilters] = useState({ search: "", shift: "All", status: "All", from: "", to: "" });
   const [recordPagination, setRecordPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
@@ -1112,6 +1123,10 @@ export default function WardHandoverApp() {
   const pendingCount = accessRequests.length;
   const filteredRecords = records;
   const groupedHistory = useMemo(() => groupHandoversByDate(records), [records]);
+  const profileTodayRecords = profileSummary.recentRecords.filter((record) => String(record.handoverDate || "").slice(0, 10) === getLocalDate());
+  const profileRecentActivity = [...profileSummary.recentRecords]
+    .sort((first, second) => new Date(second.updatedAt || second.createdAt) - new Date(first.updatedAt || first.createdAt))
+    .slice(0, 4);
   const filteredUsers = useMemo(() => users.filter((item) => {
     const matchesText = `${item.name} ${item.email} ${item.role}`.toLowerCase().includes(search.toLowerCase());
     return matchesText && (userRoleFilter === "All" || item.role === userRoleFilter);
@@ -1843,6 +1858,23 @@ export default function WardHandoverApp() {
         } else if (["briefing", "specialist", "signoff"].includes(screen)) {
           await loadCurrentHandover();
         } else if (screen === "cover") {
+          setProfileSummary({ recentRecords: [], openRecords: [], total: 0, openTotal: 0, completedToday: 0 });
+          const today = getLocalDate();
+          const [recentData, openData, completedData, totalData] = await Promise.all([
+            wardApi("/api/ward/handovers?mine=true&limit=25&page=1"),
+            wardApi("/api/ward/handovers?mine=true&status=IN_PROGRESS&limit=10&page=1"),
+            wardApi(`/api/ward/handovers?mine=true&date=${today}&status=SIGNED_OFF&limit=1&page=1`),
+            wardApi("/api/ward/handovers?mine=true&limit=1&page=1"),
+          ]);
+          if (!cancelled) {
+            setProfileSummary({
+              recentRecords: recentData.records || [],
+              openRecords: openData.records || [],
+              total: totalData.pagination?.total || 0,
+              openTotal: openData.pagination?.total || 0,
+              completedToday: completedData.pagination?.total || 0,
+            });
+          }
           await loadCurrentHandover();
         }
       } catch (error) {
@@ -2197,30 +2229,133 @@ export default function WardHandoverApp() {
           )}
           <div className={`wh-main ${!isAdmin ? "wh-nurse-full-width" : ""} ${["briefing", "specialist", "signoff"].includes(screen) ? "wh-reference-main" : ""} ${screen === "dashboard" ? "wh-dashboard-main-area" : adminWorkspace ? "wh-admin-page-main" : ""}`}>
             {screen === "cover" && (
-              <section className="wh-profile-home">
+              <section className="wh-profile-home wh-staff-profile">
                 <header className="wh-profile-heading">
-                  <span className="wh-profile-avatar"><UserRound size={28} /></span>
+                  <span className="wh-profile-avatar" aria-hidden="true">{(user.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
                   <div>
                     <p className="wh-eyebrow">{wardSectionName} · STAFF PROFILE</p>
                     <h1>{user.name}</h1>
-                    <p>Your hospital handover workspace and staff details.</p>
+                    <p>{user.staffRole || role || "Ward staff"} · {wardSectionName}</p>
+                  </div>
+                  <div className="wh-profile-heading-actions">
+                    <span className={`wh-profile-active-status ${user.accountStatus === "ACTIVE" ? "active" : ""}`}>
+                      {user.accountStatus === "ACTIVE" ? "Account active" : displayStatus(user.accountStatus)}
+                    </span>
+                    <button className="wh-button secondary compact" type="button" onClick={signOutUser}><LogOut size={14} /> Sign out</button>
                   </div>
                 </header>
-                <article className="wh-panel wh-profile-card">
-                  <div className="wh-admin-panel-heading">
-                    <strong>YOUR PROFILE</strong>
-                    <span className="wh-record-state signed">{user.accountStatus === "ACTIVE" ? "Active" : user.accountStatus || "Status unavailable"}</span>
+
+                <div className="wh-profile-stats" aria-label="Your handover summary">
+                  <article className="wh-panel wh-profile-stat">
+                    <strong>{profileSummary.openTotal}</strong>
+                    <span>Open handovers</span>
+                  </article>
+                  <article className="wh-panel wh-profile-stat">
+                    <strong>{profileSummary.completedToday}</strong>
+                    <span>Completed today</span>
+                  </article>
+                  <article className="wh-panel wh-profile-stat">
+                    <strong>{profileSummary.total}</strong>
+                    <span>Your handovers on record</span>
+                  </article>
+                </div>
+
+                <div className="wh-profile-layout">
+                  <div className="wh-profile-primary">
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>My open handovers</h2><span>{profileSummary.openTotal}</span></div>
+                      <div className="wh-table-wrap">
+                        <table className="wh-table wh-profile-open-table">
+                          <thead><tr><th>Shift</th><th>Date</th><th>Status</th><th>Last updated</th></tr></thead>
+                          <tbody>{profileSummary.openRecords.map((record) => (
+                            <tr key={record.id}>
+                              <td>{record.shift}</td>
+                              <td>{formatProfileDate(record.handoverDate)}</td>
+                              <td><span className="wh-record-state pending">In progress</span></td>
+                              <td>{formatProfileDateTime(record.updatedAt || record.createdAt)}</td>
+                            </tr>
+                          ))}</tbody>
+                        </table>
+                        {!profileSummary.openRecords.length && (
+                          <div className="wh-empty">{loadingScreen ? "Loading your handovers…" : "You have no open handovers."}</div>
+                        )}
+                      </div>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section wh-profile-cover-note">
+                      <div className="wh-profile-section-heading"><h2>Handover cover</h2><span>Not configured</span></div>
+                      <p>Cover-nurse assignments are not stored in this workspace. Open handovers remain associated with the nurse who created them.</p>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>My details</h2><span>Managed by your ward administrator</span></div>
+                      <dl className="wh-profile-details">
+                        <div><dt>Staff ID</dt><dd>{user.staffNumber || "Not recorded"}</dd></div>
+                        <div><dt>Clinical role</dt><dd>{user.staffRole || "Not recorded"}</dd></div>
+                        <div><dt>Registration status</dt><dd>{user.accountStatus === "ACTIVE" ? "Active" : displayStatus(user.accountStatus)}</dd></div>
+                        <div><dt>Work email</dt><dd>{user.email || "Not recorded"}</dd></div>
+                        <div><dt>Ward / section</dt><dd>{wardSectionName}</dd></div>
+                        <div><dt>Last sign-in</dt><dd>{formatProfileDateTime(user.lastSignInAt)}</dd></div>
+                        <div><dt>Extension / bleep</dt><dd>Not recorded</dd></div>
+                      </dl>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>Training</h2><span>Not configured</span></div>
+                      <p>Training completion and renewal dates are not currently recorded in your staff profile.</p>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>Recent activity</h2><span>From your handovers</span></div>
+                      {profileRecentActivity.length ? (
+                        <ul className="wh-profile-activity">
+                          {profileRecentActivity.map((record) => (
+                            <li key={record.id}>
+                              <span>{record.status === "SIGNED_OFF" ? "Completed" : "Updated"} {record.shift} handover</span>
+                              <time dateTime={record.updatedAt || record.createdAt}>{formatProfileDateTime(record.updatedAt || record.createdAt)}</time>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p>No handover activity to show yet.</p>}
+                    </article>
                   </div>
-                  <dl className="wh-profile-details">
-                    <div><dt>Email</dt><dd>{user.email || "Not provided"}</dd></div>
-                    <div><dt>Staff ID</dt><dd>{user.staffNumber || "Not provided"}</dd></div>
-                    <div><dt>Clinical role</dt><dd>{user.staffRole || "Not provided"}</dd></div>
-                    <div><dt>Account role</dt><dd>{user.wardRole || role || "Ward staff"}</dd></div>
-                    <div><dt>Hospital</dt><dd>Barts Health NHS Trust</dd></div>
-                    <div><dt>Ward / section</dt><dd>{wardSectionName}</dd></div>
-                  </dl>
-                </article>
-                <p className="wh-profile-hint">Use the menu to resume a handover, open a previous shift, or start a new briefing.</p>
+
+                  <aside className="wh-profile-secondary">
+                    <article className="wh-panel wh-profile-section wh-profile-shift">
+                      <div className="wh-profile-section-heading"><h2>Today’s shift</h2></div>
+                      {profileTodayRecords.length ? (
+                        <>
+                          <strong>{[...new Set(profileTodayRecords.map((record) => record.shift))].join(", ")}</strong>
+                          <p>{wardSectionName}</p>
+                          <small>Handover activity recorded for {user.name}.</small>
+                        </>
+                      ) : (
+                        <>
+                          <strong>No shift recorded</strong>
+                          <p>{wardSectionName}</p>
+                          <small>No handover has been recorded for you today.</small>
+                        </>
+                      )}
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>Notifications</h2><span>Unavailable</span></div>
+                      <p>Handover notification preferences are not configured for this account.</p>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>Account and security</h2></div>
+                      <p>Your session automatically signs out after {retentionSettings.autoLockMinutes} minutes without activity.</p>
+                      <p>Signing PIN management is not configured for this account.</p>
+                      <button className="wh-button primary wh-profile-signout" type="button" onClick={signOutUser}><LogOut size={14} /> Sign out</button>
+                    </article>
+
+                    <article className="wh-panel wh-profile-section">
+                      <div className="wh-profile-section-heading"><h2>Help</h2></div>
+                      <p>For help with your account or ward access, contact your ward administrator.</p>
+                    </article>
+                  </aside>
+                </div>
               </section>
             )}
             {screen === "history" && (
