@@ -1416,13 +1416,12 @@
 
 .wh-briefing-grid {
   grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
-  grid-template-rows: 1.3fr .8fr 1fr 1fr .9fr;
+  grid-template-rows: auto auto auto auto;
   grid-template-areas:
     "overview concerns"
-    "news concerns"
-    "equipment concerns"
-    "appointments concerns"
-    "mobility instructions";
+    "news mobility"
+    "equipment instructions"
+    "appointments .";
 }
 
 .wh-briefing-overview { grid-area: overview; }
@@ -1874,7 +1873,6 @@
 }
 
 .wh-briefing-page .wh-concern-table {
-  height: calc(100% - 24px);
   overflow: auto;
 }
 
@@ -7491,7 +7489,10 @@ body > .wh-auth-loading {
   gap: clamp(12px, 1.5vw, 20px);
 }
 
-.wh-briefing-page .wh-briefing-grid,
+.wh-briefing-page .wh-briefing-grid {
+  grid-template-rows: repeat(4, auto);
+}
+
 .wh-specialist-page .wh-specialist-grid {
   grid-template-rows: repeat(6, auto);
 }
