@@ -2036,10 +2036,7 @@
     "additional additional";
 }
 
-.wh-specialist-surgery {
-  grid-area: surgery;
-  align-self: stretch;
-}
+.wh-specialist-surgery { grid-area: surgery; }
 .wh-specialist-feed { grid-area: feed; }
 .wh-specialist-labs { grid-area: labs; }
 .wh-specialist-medication { grid-area: medication; }
@@ -7503,6 +7500,7 @@ body > .wh-auth-loading {
 .wh-specialist-page .wh-specialist-grid {
   row-gap: 0;
   column-gap: clamp(8px, 1vw, 12px);
+  align-items: stretch;
 }
 
 .wh-signoff-layout {
