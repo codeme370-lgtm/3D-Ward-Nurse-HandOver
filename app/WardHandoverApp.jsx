@@ -445,6 +445,12 @@ const initialRetentionSettings = {
   autoLockMinutes: 5,
 };
 
+const initialNotificationPreferences = {
+  handoverSentToMe: true,
+  handoverAccepted: false,
+  handoverWaitingOver15Minutes: false,
+};
+
 async function wardApi(path, options = {}) {
   const response = await fetch(path, {
     ...options,
@@ -1091,6 +1097,11 @@ export default function WardHandoverApp() {
   const [hasFormDraft, setHasFormDraft] = useState(false);
   const [retentionSettings, setRetentionSettings] = useState(initialRetentionSettings);
   const [retentionSummary, setRetentionSummary] = useState(null);
+  const [notificationPreferences, setNotificationPreferences] = useState(initialNotificationPreferences);
+  const [notificationPreferencesLoading, setNotificationPreferencesLoading] = useState(true);
+  const [notificationPreferencesSaving, setNotificationPreferencesSaving] = useState(false);
+  const [notificationPreferencesError, setNotificationPreferencesError] = useState("");
+  const [notificationPreferencesSaved, setNotificationPreferencesSaved] = useState(false);
   const [auditFiltersDraft, setAuditFiltersDraft] = useState({ search: "", action: "All", user: "All", days: 0 });
   const [auditFilters, setAuditFilters] = useState({ search: "", action: "All", user: "All", days: 0 });
   const [auditPagination, setAuditPagination] = useState({ page: 1, pageSize: 15, total: 0, pages: 0 });
@@ -1204,6 +1215,45 @@ export default function WardHandoverApp() {
     setCoverAssignments(coverData.assignments || []);
     setCoverCandidates(coverData.candidates || []);
     setCoverableOpenCount(coverData.coverableOpenCount || 0);
+  }
+
+  async function loadNotificationPreferences(isActive = () => true) {
+    setNotificationPreferencesLoading(true);
+    setNotificationPreferencesError("");
+    setNotificationPreferencesSaved(false);
+    try {
+      const data = await wardApi("/api/ward/notifications");
+      if (isActive()) {
+        setNotificationPreferences({ ...initialNotificationPreferences, ...data.preferences, handoverSentToMe: true });
+      }
+    } catch (error) {
+      if (isActive()) setNotificationPreferencesError(error.message);
+    } finally {
+      if (isActive()) setNotificationPreferencesLoading(false);
+    }
+  }
+
+  async function saveNotificationPreference(key, enabled) {
+    if (notificationPreferencesLoading || notificationPreferencesSaving) return;
+    const previousPreferences = notificationPreferences;
+    const nextPreferences = { ...previousPreferences, [key]: enabled, handoverSentToMe: true };
+    setNotificationPreferences(nextPreferences);
+    setNotificationPreferencesSaving(true);
+    setNotificationPreferencesError("");
+    setNotificationPreferencesSaved(false);
+    try {
+      const data = await wardApi("/api/ward/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({ preferences: nextPreferences }),
+      });
+      setNotificationPreferences({ ...initialNotificationPreferences, ...data.preferences, handoverSentToMe: true });
+      setNotificationPreferencesSaved(true);
+    } catch (error) {
+      setNotificationPreferences(previousPreferences);
+      setNotificationPreferencesError(error.message);
+    } finally {
+      setNotificationPreferencesSaving(false);
+    }
   }
 
   async function assignHandoverCover(event) {
@@ -2017,7 +2067,11 @@ export default function WardHandoverApp() {
           setCoverAssignments([]);
           setCoverCandidates([]);
           setCoverableOpenCount(0);
-          await Promise.all([loadProfileSummary(() => !cancelled), loadCurrentHandover()]);
+          await Promise.all([
+            loadProfileSummary(() => !cancelled),
+            loadCurrentHandover(),
+            loadNotificationPreferences(() => !cancelled),
+          ]);
         }
       } catch (error) {
         if (!cancelled) notify(error.message);
@@ -2608,8 +2662,40 @@ export default function WardHandoverApp() {
                     </article>
 
                     <article className="wh-panel wh-profile-section">
-                      <div className="wh-profile-section-heading"><h2>Notifications</h2><span>Unavailable</span></div>
-                      <p>Handover notification preferences are not configured for this account.</p>
+                      <div className="wh-profile-section-heading">
+                        <h2>Notifications</h2>
+                        <span>{notificationPreferencesLoading ? "Loading…" : notificationPreferencesSaving ? "Saving…" : notificationPreferencesSaved ? "Saved" : ""}</span>
+                      </div>
+                      <div className="wh-profile-notification-options" aria-busy={notificationPreferencesLoading || notificationPreferencesSaving}>
+                        <label>
+                          <input type="checkbox" checked={notificationPreferences.handoverSentToMe} disabled />
+                          <span>A handover is sent to me (always on)</span>
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={notificationPreferences.handoverAccepted}
+                            disabled={notificationPreferencesLoading || notificationPreferencesSaving}
+                            onChange={(event) => saveNotificationPreference("handoverAccepted", event.target.checked)}
+                          />
+                          <span>My handover is accepted</span>
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={notificationPreferences.handoverWaitingOver15Minutes}
+                            disabled={notificationPreferencesLoading || notificationPreferencesSaving}
+                            onChange={(event) => saveNotificationPreference("handoverWaitingOver15Minutes", event.target.checked)}
+                          />
+                          <span>A handover waits over 15 minutes</span>
+                        </label>
+                      </div>
+                      {notificationPreferencesError && (
+                        <p className="wh-profile-notification-error" role="alert">
+                          {notificationPreferencesError}
+                          <button type="button" onClick={() => loadNotificationPreferences()}>Retry</button>
+                        </p>
+                      )}
                     </article>
 
                     <article className="wh-panel wh-profile-section">

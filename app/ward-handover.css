@@ -8241,6 +8241,51 @@ body > .wh-auth-loading {
   line-height: 1.5;
 }
 
+.wh-profile-notification-options {
+  display: grid;
+  gap: 9px;
+}
+
+.wh-profile-notification-options label {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  color: #526775;
+  font-size: 11px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.wh-profile-notification-options input {
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: #2447a6;
+}
+
+.wh-profile-notification-options input:disabled {
+  cursor: not-allowed;
+}
+
+.wh-profile-section .wh-profile-notification-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: #b42318;
+}
+
+.wh-profile-notification-error button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #2447a6;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .wh-profile-section .wh-table-wrap {
   overflow-x: auto;
 }
