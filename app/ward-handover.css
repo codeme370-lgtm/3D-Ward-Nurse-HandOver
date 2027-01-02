@@ -1203,6 +1203,10 @@
   width: 126px;
 }
 
+.wh-form-meta > label:nth-child(2) input {
+  width: 145px;
+}
+
 .wh-form-topbar .wh-topbar-tools {
   gap: 0;
 }
@@ -4639,6 +4643,9 @@
   .wh-form-meta select {
     width: 75px;
   }
+  .wh-form-meta > label:nth-child(2) input {
+    width: 112px;
+  }
   .wh-form-meta > label:last-child input {
     width: 100px;
   }
@@ -4700,6 +4707,9 @@
     flex: 1;
     height: 22px;
     font-size: 9px;
+  }
+  .wh-form-meta > label:nth-child(2) input {
+    width: 0;
   }
   .wh-reference-form {
     height: auto;
@@ -6421,6 +6431,73 @@
   margin-left: auto;
 }
 
+.wh-config-shifts {
+  padding: 9px 10px;
+}
+
+.wh-config-shifts-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 7px;
+  color: #34466d;
+  font-size: 9px;
+}
+
+.wh-config-shifts-heading > span {
+  color: #687895;
+  font-size: 8px;
+}
+
+.wh-config-shift-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  border-top: 1px solid #e8edf5;
+  padding: 7px 0;
+}
+
+.wh-config-shift-row > label {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  color: #687895;
+  font-size: 8px;
+}
+
+.wh-config-shift-row > label:first-child {
+  grid-column: 1 / -1;
+}
+
+.wh-config-shift-row input {
+  width: 100%;
+  min-width: 0;
+  height: 27px;
+  border: 1px solid #dce3ee;
+  border-radius: 5px;
+  background: #fff;
+  padding: 3px 6px;
+  color: #34466d;
+  font-size: 10px;
+}
+
+.wh-config-shift-row .wh-outline-mini {
+  min-height: 27px;
+}
+
+.wh-config-shift-row .wh-outline-mini:disabled,
+.wh-add-shift-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.wh-add-shift-button {
+  margin-top: 5px;
+}
+
 .wh-version-list {
   padding: 0 10px;
 }
@@ -7915,6 +7992,10 @@ body > .wh-auth-loading {
 }
 
 .wh-ward-admin-app .wh-config-note,
+.wh-ward-admin-app .wh-config-shifts-heading,
+.wh-ward-admin-app .wh-config-shifts-heading > span,
+.wh-ward-admin-app .wh-config-shift-row > label,
+.wh-ward-admin-app .wh-config-shift-row input,
 .wh-ward-admin-app .wh-version-list > div,
 .wh-ward-admin-app .wh-report-filters > span:first-child,
 .wh-ward-admin-app .wh-report-summary-card > span,

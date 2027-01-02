@@ -8,6 +8,7 @@ import WardAppFooter from "./WardAppFooter";
 import WardClinicalIcon, { getWardConcernIconName, getWardFieldIconName } from "./WardClinicalIcon";
 import { ensureWardFormSection } from "@/lib/wardDefaults";
 import { getMissingConditionalRequiredFields } from "@/lib/wardFormValidation";
+import { DEFAULT_WARD_SHIFTS, getCurrentWardShift, MAX_WARD_SHIFTS, normalizeWardShifts } from "@/lib/wardShifts";
 import {
   Activity,
   AlertTriangle,
@@ -315,7 +316,7 @@ const signoffChecks = [
 
 const initialForm = {
   date: "",
-  shift: "Early",
+  shift: "Day",
   nic: "",
   patients: "",
   aAndEPatients: "",
@@ -412,7 +413,7 @@ const initialFormConfig = {
   version: 1,
   concerns: concernTypes.map((label, index) => ({ id: `concern-${index + 1}`, label, enabled: true })),
   sections: ["Patient & Staffing Overview", "Unwell / Deteriorating (NEWS)", "Clinical & Safeguarding Concerns", "Equipment & Safety Checks", "Appointments / Transport", "Mobility / Surgical Instructions", "Pre & Post Surgery", "Labs & Infusion", "Governance & Safety", "External Feed", "Vascular Access", "MEDICATIONS/CD AND SCHEDULES 3", "TTA"].map((label, index) => ({ id: `section-${index + 1}`, label, enabled: true })),
-  shifts: ["Early", "Late", "Night"],
+  shifts: DEFAULT_WARD_SHIFTS,
   wards: ["3D"],
 };
 
@@ -1115,6 +1116,7 @@ export default function WardHandoverApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadingScreen, setLoadingScreen] = useState(false);
+  const [currentTime, setCurrentTime] = useState(null);
   const [inactivitySecondsLeft, setInactivitySecondsLeft] = useState(null);
   const [signoffDialogOpen, setSignoffDialogOpen] = useState(false);
   const [confirmationDialog, setConfirmationDialog] = useState(null);
@@ -1157,7 +1159,9 @@ export default function WardHandoverApp() {
   const pendingCount = accessRequests.length;
   const filteredRecords = records;
   const groupedHistory = useMemo(() => groupHandoversByDate(records), [records]);
-  const profileTodayRecords = profileSummary.recentRecords.filter((record) => String(record.handoverDate || "").slice(0, 10) === getLocalDate());
+  const currentProfileShift = currentTime ? getCurrentWardShift(publishedFormConfig.shifts, currentTime) : null;
+  const appBarShift = publishedFormConfig.shifts.find((shift) => shift.name === form.shift);
+  const expectedHandoverCount = dashboard?.metrics?.handoversExpected ?? publishedFormConfig.shifts.length;
   const profileRecentActivity = [...profileSummary.recentRecords]
     .sort((first, second) => new Date(second.updatedAt || second.createdAt) - new Date(first.updatedAt || first.createdAt))
     .slice(0, 4);
@@ -1168,6 +1172,22 @@ export default function WardHandoverApp() {
     return matchesText && (userRoleFilter === "All" || item.role === userRoleFilter);
   }), [users, search, userRoleFilter]);
   const filteredAudit = audit;
+
+  useEffect(() => {
+    const updateCurrentTime = () => setCurrentTime(new Date());
+    updateCurrentTime();
+    const intervalId = window.setInterval(updateCurrentTime, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    const configuredNames = new Set(publishedFormConfig.shifts.map((shift) => shift.name));
+    if (reportShift !== "All" && !configuredNames.has(reportShift)) setReportShift("All");
+    if (recordFiltersDraft.shift !== "All" && !configuredNames.has(recordFiltersDraft.shift)) {
+      setRecordFiltersDraft((current) => ({ ...current, shift: "All" }));
+      setRecordFilters((current) => ({ ...current, shift: "All" }));
+    }
+  }, [publishedFormConfig, reportShift, recordFiltersDraft.shift]);
 
   function setScreen(nextScreen) {
     if (
@@ -1423,6 +1443,36 @@ export default function WardHandoverApp() {
     }
   }
 
+  function updateConfiguredShift(index, field, value) {
+    setFormConfig((current) => ({
+      ...current,
+      shifts: current.shifts.map((shift, shiftIndex) => shiftIndex === index ? { ...shift, [field]: value } : shift),
+    }));
+  }
+
+  function addConfiguredShift() {
+    setFormConfig((current) => {
+      let number = current.shifts.length + 1;
+      while (current.shifts.some((shift) => shift.name.toLowerCase() === `shift ${number}`.toLowerCase())) number += 1;
+      return {
+        ...current,
+        shifts: [...current.shifts, {
+          id: `shift-${Date.now()}`,
+          name: `Shift ${number}`,
+          startTime: "",
+          endTime: "",
+        }],
+      };
+    });
+  }
+
+  function removeConfiguredShift(index) {
+    setFormConfig((current) => ({
+      ...current,
+      shifts: current.shifts.filter((_, shiftIndex) => shiftIndex !== index),
+    }));
+  }
+
   async function saveFormDraft() {
     try {
       await wardApi("/api/ward/form-config", {
@@ -1547,10 +1597,19 @@ export default function WardHandoverApp() {
     const formOwnerId = user?.id;
     const loadVersion = ++handoverLoadVersion.current;
     try {
+      const configData = await wardApi("/api/ward/form-config");
+      const activeFormConfig = withCardiacArrestConcern(configData.form || initialFormConfig);
+      if (loadVersion !== handoverLoadVersion.current || currentFormOwnerId.current !== formOwnerId) return;
+      setPublishedFormConfig(activeFormConfig);
+      const currentShift = getCurrentWardShift(normalizeWardShifts(activeFormConfig.shifts), new Date());
+      if (!currentShift) {
+        notify("No shift is scheduled for the current time. Ask an administrator to update the shift times.");
+        return;
+      }
       const date = getLocalDate();
       const data = await wardApi("/api/ward/handovers", {
         method: "POST",
-        body: JSON.stringify({ date, shift: form.shift }),
+        body: JSON.stringify({ date, shift: currentShift.name }),
       });
       if (loadVersion !== handoverLoadVersion.current || currentFormOwnerId.current !== formOwnerId) return;
       setActiveRecord(data.record);
@@ -1625,8 +1684,18 @@ export default function WardHandoverApp() {
   async function loadCurrentHandover() {
     if (!user) return;
     const loadVersion = ++handoverLoadVersion.current;
+    const configData = await wardApi("/api/ward/form-config");
+    const activeFormConfig = withCardiacArrestConcern(configData.form || initialFormConfig);
+    if (loadVersion !== handoverLoadVersion.current) return;
+    setPublishedFormConfig(activeFormConfig);
     const date = getLocalDate();
-    const shift = form.shift || "Early";
+    const currentShift = getCurrentWardShift(normalizeWardShifts(activeFormConfig.shifts));
+    const shift = currentShift?.name || "";
+    if (!shift) {
+      setActiveRecord(null);
+      setForm({ ...initialForm, date, shift, nic: user.name });
+      return;
+    }
     const data = await wardApi(`/api/ward/handovers?date=${date}&shift=${encodeURIComponent(shift)}&limit=1&mine=true`);
     if (loadVersion !== handoverLoadVersion.current) return;
     const record = data.records?.[0] || null;
@@ -2335,7 +2404,7 @@ export default function WardHandoverApp() {
         {["briefing", "specialist", "signoff"].includes(screen) && (
           <div className="wh-form-meta">
             <label>Date<input type="date" value={form.date} readOnly aria-readonly="true" /></label>
-            <label>Shift<input value={form.shift} readOnly aria-readonly="true" /></label>
+            <label>Shift<input value={appBarShift ? `${appBarShift.name} (${appBarShift.startTime}–${appBarShift.endTime})` : form.shift} readOnly aria-readonly="true" /></label>
             <label>Briefing started by<input value={user.name} readOnly aria-readonly="true" /></label>
           </div>
         )}
@@ -2646,17 +2715,17 @@ export default function WardHandoverApp() {
                   <aside className="wh-profile-secondary">
                     <article className="wh-panel wh-profile-section wh-profile-shift">
                       <div className="wh-profile-section-heading"><h2>Today’s shift</h2></div>
-                      {profileTodayRecords.length ? (
+                      {currentProfileShift ? (
                         <>
-                          <strong>{[...new Set(profileTodayRecords.map((record) => record.shift))].join(", ")}</strong>
-                          <p>{wardSectionName}</p>
-                          <small>Handover activity recorded for this account.</small>
+                          <strong className="wh-profile-shift-time">{currentProfileShift.startTime} – {currentProfileShift.endTime}</strong>
+                          <p>{wardUnit === "DSU" ? "Day Surgery Unit" : wardSectionName}</p>
+                          <small>{currentProfileShift.name} · Nurse in charge: {user.name}</small>
                         </>
                       ) : (
                         <>
-                          <strong>No shift recorded</strong>
-                          <p>{wardSectionName}</p>
-                          <small>No handover has been recorded for you today.</small>
+                          <strong>No active shift</strong>
+                          <p>{wardUnit === "DSU" ? "Day Surgery Unit" : wardSectionName}</p>
+                          <small>No configured shift covers the current time.</small>
                         </>
                       )}
                     </article>
@@ -3311,7 +3380,7 @@ export default function WardHandoverApp() {
             {screen === "dashboard" && ["Ward manager", "Admin", "All access", "Super admin"].includes(role) && (
               <section className="wh-live-dashboard">
                 <div className="wh-dashboard-metrics">
-                  <article className="wh-dashboard-metric green"><span>HANDOVERS TODAY</span><strong>{dashboard?.metrics?.handoversToday || 0} / {dashboard?.metrics?.handoversExpected || 3}</strong><small>{dashboard?.metrics?.handoversExpected - dashboard?.metrics?.handoversToday > 0 ? `${dashboard.metrics.handoversExpected - dashboard.metrics.handoversToday} shift${dashboard.metrics.handoversExpected - dashboard.metrics.handoversToday === 1 ? "" : "s"} pending` : "All shifts recorded"}</small></article>
+                  <article className="wh-dashboard-metric green"><span>HANDOVERS TODAY</span><strong>{dashboard?.metrics?.handoversToday || 0} / {expectedHandoverCount}</strong><small>{expectedHandoverCount - (dashboard?.metrics?.handoversToday || 0) > 0 ? `${expectedHandoverCount - (dashboard?.metrics?.handoversToday || 0)} shift${expectedHandoverCount - (dashboard?.metrics?.handoversToday || 0) === 1 ? "" : "s"} pending` : "All shifts recorded"}</small></article>
                   <article className="wh-dashboard-metric blue"><span>DNAR</span><strong>{dashboard?.metrics?.dnar || 0}</strong><small>Across the ward</small></article>
                   <article className="wh-dashboard-metric red"><span>DETERIORATING<br />(NEWS)</span><strong>{dashboard?.metrics?.deteriorating || 0}</strong><small>Beds with open NEWS flags</small></article>
                   <article className="wh-dashboard-metric amber"><span>SAFEGUARDING</span><strong>{dashboard?.metrics?.safeguarding || 0}</strong><small>Open handover flags</small></article>
@@ -3400,7 +3469,7 @@ export default function WardHandoverApp() {
               <section className="wh-records-page">
                 <form className="wh-record-filterbar" onSubmit={(event) => { event.preventDefault(); setCurrentRecordPage(1); setRecordFilters(recordFiltersDraft); }}>
                   <label><span className="sr-only">Search by date, NIC or reference</span><input value={recordFiltersDraft.search} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, search: event.target.value }))} placeholder="Search by date, NIC or reference…" /></label>
-                  <label><span className="sr-only">Filter by shift</span><select value={recordFiltersDraft.shift} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, shift: event.target.value }))}><option>All</option>{["Early", "Late", "Night", "Day shift", "Night shift"].map((shift) => <option key={shift}>{shift}</option>)}</select></label>
+                  <label><span className="sr-only">Filter by shift</span><select value={recordFiltersDraft.shift} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, shift: event.target.value }))}><option>All</option>{publishedFormConfig.shifts.map((shift) => <option key={shift.id} value={shift.name}>{shift.name}</option>)}</select></label>
                   <label><span className="sr-only">Filter by status</span><select value={recordFiltersDraft.status} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, status: event.target.value }))}><option>All</option><option value="SIGNED_OFF">Signed off</option><option value="IN_PROGRESS">Not signed off</option></select></label>
                   <label><span className="sr-only">From date</span><input type="date" value={recordFiltersDraft.from} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, from: event.target.value }))} /></label>
                   <label><span className="sr-only">To date</span><input type="date" value={recordFiltersDraft.to} onChange={(event) => setRecordFiltersDraft((current) => ({ ...current, to: event.target.value }))} /></label>
@@ -3550,7 +3619,21 @@ export default function WardHandoverApp() {
                 <div className="wh-settings-side">
                   <article className="wh-panel wh-admin-panel wh-dropdown-settings">
                     <div className="wh-admin-panel-heading"><strong>DROPDOWN LISTS</strong></div>
-                    <div className="wh-config-list-item"><strong>Shifts</strong><div className="wh-config-chips">{["Early", "Late", "Night"].map((shift) => <button key={shift} className={formConfig.shifts.includes(shift) ? "selected" : ""} onClick={() => setFormConfig((current) => ({ ...current, shifts: current.shifts.includes(shift) ? current.shifts.filter((item) => item !== shift) : [...current.shifts, shift] }))}>{shift}</button>)}</div></div>
+                    <div className="wh-config-shifts">
+                      <div className="wh-config-shifts-heading"><strong>Shifts</strong><span>Set each shift name and 24-hour time range</span></div>
+                      <div className="wh-config-shift-list">
+                        {formConfig.shifts.map((shift, index) => (
+                          <div className="wh-config-shift-row" key={shift.id || `${shift.name}-${index}`}>
+                            <label><span>Shift name</span><input maxLength={40} value={shift.name} onChange={(event) => updateConfiguredShift(index, "name", event.target.value)} /></label>
+                            <label><span>Start time</span><input type="time" step="60" value={shift.startTime} onChange={(event) => updateConfiguredShift(index, "startTime", event.target.value)} /></label>
+                            <label><span>End time</span><input type="time" step="60" value={shift.endTime} onChange={(event) => updateConfiguredShift(index, "endTime", event.target.value)} /></label>
+                            <button className="wh-outline-mini" type="button" disabled={formConfig.shifts.length <= 1} onClick={() => removeConfiguredShift(index)}>Delete</button>
+                          </div>
+                        ))}
+                      </div>
+                      <button className="wh-button secondary compact wh-add-shift-button" type="button" disabled={formConfig.shifts.length >= MAX_WARD_SHIFTS} onClick={addConfiguredShift}><Plus size={14} /> Add shift</button>
+                      <p className="wh-config-note">Shift times cannot overlap. Overnight ranges are supported.</p>
+                    </div>
                     <div className="wh-config-list-item"><strong>Wards</strong><div className="wh-config-chips">{(formConfig.wards || []).map((ward) => <span key={ward}>{ward}</span>)}{!formConfig.wards?.length && <span>None configured</span>}</div></div>
                     <div className="wh-config-list-item"><strong>NIC list</strong><span>{users.filter((item) => item.role === "NIC" && item.accountStatus === "ACTIVE").length} staff</span><button className="wh-outline-mini" onClick={() => setScreen("users")}>Edit</button></div>
                   </article>
@@ -3566,7 +3649,7 @@ export default function WardHandoverApp() {
               <section className="wh-reports-page">
                 <form className="wh-admin-filterbar wh-report-filterbar" onSubmit={(event) => event.preventDefault()}>
                   <label><span className="sr-only">Reporting period</span><select value={reportDays} onChange={(event) => setReportDays(Number(event.target.value))}><option value={7}>Period: Last 7 days</option><option value={30}>Period: Last 30 days</option><option value={90}>Period: Last 90 days</option><option value={365}>Period: Last 12 months</option></select></label>
-                  <label><span className="sr-only">Handover shift</span><select value={reportShift} onChange={(event) => setReportShift(event.target.value)}><option value="All">Shift: All</option>{["Early", "Late", "Night", "Day shift", "Night shift"].map((item) => <option key={item} value={item}>Shift: {item}</option>)}</select></label>
+                  <label><span className="sr-only">Handover shift</span><select value={reportShift} onChange={(event) => setReportShift(event.target.value)}><option value="All">Shift: All</option>{publishedFormConfig.shifts.map((item) => <option key={item.id} value={item.name}>Shift: {item.name}</option>)}</select></label>
                   <label><span className="sr-only">Report concern section</span><select value={reportSection} onChange={(event) => setReportSection(event.target.value)}><option value="All">Section: All</option>{formConfig.concerns.map((item) => <option key={item.id} value={item.label}>{item.label}</option>)}</select></label>
                   <span className="wh-report-filter-spacer" />
                   <button type="button" className="wh-button secondary compact" onClick={exportReportPdf}><Printer size={14} /> Export PDF</button>

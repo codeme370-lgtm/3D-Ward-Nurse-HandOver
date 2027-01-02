@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardOperationalRole, getWardUser, hasWardRole, normalizeWardRole, parseHandoverDate, writeWardAudit } from "@/lib/wardAuth";
 import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
+import { normalizeWardShifts } from "@/lib/wardShifts";
 import { getAcceptedCoverHandoverIds } from "@/lib/wardCover";
 
 const readRoles = ["NIC", "Ward staff", "Ward manager", "Admin", "IG auditor"];
-const shifts = ["Early", "Late", "Night", "Day shift", "Night shift"];
 
 function canManageHandoverRecords(user) {
   return hasWardRole(user, ["Ward manager", "Admin"])
@@ -253,11 +253,12 @@ export async function POST(request) {
     const body = await request.json();
     const handoverDate = parseHandoverDate(body.date);
     const shift = typeof body.shift === "string" ? body.shift.trim() : "";
-    if (!handoverDate || !shifts.includes(shift)) {
+    const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM, user.wardUnit);
+    const configuredShifts = normalizeWardShifts(formConfig.value?.shifts);
+    if (!handoverDate || !configuredShifts.some((configuredShift) => configuredShift.name === shift)) {
       return NextResponse.json({ error: "Select a valid handover date and shift." }, { status: 400 });
     }
 
-    const formConfig = await getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM, user.wardUnit);
     const initialPayload = {
       date: body.date,
       shift,
@@ -289,7 +290,7 @@ export async function POST(request) {
           shift,
           nurseInChargeId: user.id,
           wardUnit: user.wardUnit,
-          payload: { ...initialPayload, formConfigSnapshot: ensureWardFormSection(formConfig.value, "Vascular Access") },
+          payload: { ...initialPayload, formConfigSnapshot: ensureWardFormSection({ ...formConfig.value, shifts: configuredShifts }, "Vascular Access") },
           formVersion: String(formConfig.version),
         },
         select: {

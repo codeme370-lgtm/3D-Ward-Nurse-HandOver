@@ -7,7 +7,7 @@ function getReportFilters(params) {
   const days = Math.min(Math.max(Number(params.get("days")) || 30, 1), 365);
   const shift = params.get("shift") || "All";
   const section = params.get("section") || "All";
-  if (!["All", "Early", "Late", "Night", "Day shift", "Night shift"].includes(shift)) {
+  if (shift !== "All" && (!shift.trim() || shift.length > 40)) {
     return { error: "Select a valid handover shift." };
   }
   if (section.length > 80) return { error: "Select a valid report section." };

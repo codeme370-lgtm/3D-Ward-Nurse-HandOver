@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { DEFAULT_WARD_FORM, getWardConfiguration } from "@/lib/wardDefaults";
+import { normalizeWardShifts } from "@/lib/wardShifts";
 
 function parseJsonObject(value) {
   if (!value || typeof value !== "string") return {};
@@ -52,7 +54,7 @@ export async function GET(request) {
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000);
-    const [records, recentAudit, failedSignIns] = await Promise.all([
+    const [records, recentAudit, failedSignIns, formConfig] = await Promise.all([
       prisma.wardHandover.findMany({
         where: { wardUnit: user.wardUnit, deletedAt: null, handoverDate: { gte: sevenDaysAgo, lt: tomorrow } },
         select: { id: true, handoverDate: true, shift: true, status: true, payload: true, signedOffAt: true, nurseInChargeId: true, outgoingNicId: true },
@@ -67,7 +69,9 @@ export async function GET(request) {
       prisma.wardAuditEvent.count({
         where: { wardUnit: user.wardUnit, action: "Failed sign-in", createdAt: { gte: sevenDaysAgo } },
       }),
+      getWardConfiguration(prisma, "handover-form", DEFAULT_WARD_FORM, user.wardUnit),
     ]);
+    const expectedShiftCount = normalizeWardShifts(formConfig.value?.shifts).length;
 
     const userIds = [...new Set(records.flatMap((record) => [record.nurseInChargeId, record.outgoingNicId].filter(Boolean)))];
     const wardUsers = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds }, wardUnit: user.wardUnit }, select: { id: true, name: true } }) : [];
@@ -106,8 +110,8 @@ export async function GET(request) {
         day: new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(day),
         completed,
         total: dayRecords.length,
-        expected: 3,
-        rate: Math.round((completed / 3) * 100),
+        expected: expectedShiftCount,
+        rate: Math.round((completed / expectedShiftCount) * 100),
       };
     });
     const activityUserIds = [...new Set(recentAudit.map((event) => event.actorUserId).filter(Boolean))];
@@ -128,7 +132,7 @@ export async function GET(request) {
     return NextResponse.json({
       metrics: {
         handoversToday: todayRecords.length,
-        handoversExpected: 3,
+        handoversExpected: expectedShiftCount,
         dnar: flags.filter((flag) => /dnar/i.test(flag.flag)).length,
         deteriorating: flags.filter((flag) => /news/i.test(flag.flag)).length,
         safeguarding: flags.filter((flag) => /safeguarding/i.test(flag.flag)).length,

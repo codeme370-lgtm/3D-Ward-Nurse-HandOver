@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { DEFAULT_WARD_FORM, ensureWardFormSection, getWardConfiguration } from "@/lib/wardDefaults";
 import { getWardUser, hasWardRole, writeWardAudit } from "@/lib/wardAuth";
+import { MAX_WARD_SHIFTS, normalizeWardShifts, validateWardShifts } from "@/lib/wardShifts";
 import { wardConfigurationKey } from "@/lib/wardUnits";
 
 export async function GET(request) {
@@ -28,11 +29,17 @@ export async function GET(request) {
       : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
     await writeWardAudit({ user, request, action: "Viewed form configuration" });
-    const form = ensureWardFormSection(config.value, "Vascular Access");
+    const form = ensureWardFormSection({
+      ...config.value,
+      shifts: normalizeWardShifts(config.value?.shifts),
+    }, "Vascular Access");
+    const normalizedDraft = draft?.value
+      ? ensureWardFormSection({ ...draft.value, shifts: normalizeWardShifts(draft.value?.shifts) }, "Vascular Access")
+      : null;
     return NextResponse.json({
       form,
       version: config.version,
-      draft: draft?.value ? ensureWardFormSection(draft.value, "Vascular Access") : null,
+      draft: normalizedDraft,
       draftUpdatedAt: draft?.updatedAt || null,
       history: historyEvents.map((event) => ({
         id: event.id,
@@ -59,18 +66,21 @@ export async function PATCH(request) {
       await writeWardAudit({ user, request, action: "Form draft discarded" });
       return NextResponse.json({ draft: null, message: "Saved draft discarded." });
     }
-    const form = ensureWardFormSection(body.form, "Vascular Access");
-    if (!form || !Array.isArray(form.concerns) || !Array.isArray(form.sections) || !Array.isArray(form.shifts)) {
+    const submittedForm = ensureWardFormSection(body.form, "Vascular Access");
+    if (!submittedForm || !Array.isArray(submittedForm.concerns) || !Array.isArray(submittedForm.sections) || !Array.isArray(submittedForm.shifts)) {
       return NextResponse.json({ error: "Form settings require concerns, sections and shifts." }, { status: 400 });
     }
-    if (form.concerns.length > 50 || form.sections.length > 30 || form.shifts.length > 6) {
+    if (submittedForm.concerns.length > 50 || submittedForm.sections.length > 30 || submittedForm.shifts.length > MAX_WARD_SHIFTS) {
       return NextResponse.json({ error: "Form settings exceed the supported section or option limits." }, { status: 400 });
     }
+    const validatedShifts = validateWardShifts(submittedForm.shifts, { allowIncomplete: body.draft === true });
+    if (validatedShifts.error) {
+      return NextResponse.json({ error: validatedShifts.error }, { status: 400 });
+    }
+    const form = { ...submittedForm, shifts: validatedShifts.shifts };
     if (
       form.concerns.some((item) => !item || typeof item.id !== "string" || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.enabled !== "boolean") ||
       form.sections.some((item) => !item || typeof item.id !== "string" || typeof item.label !== "string" || !item.label.trim() || item.label.length > 100 || typeof item.enabled !== "boolean") ||
-      form.shifts.some((shift) => typeof shift !== "string" || !["Early", "Late", "Night"].includes(shift)) ||
-      !form.shifts.length ||
       (form.wards !== undefined && (!Array.isArray(form.wards) || form.wards.some((ward) => typeof ward !== "string" || !ward.trim() || ward.length > 40)))
     ) {
       return NextResponse.json({ error: "Check concern, section, shift and ward values before saving." }, { status: 400 });
